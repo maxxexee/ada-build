@@ -78,26 +78,77 @@ and every step is a separate transaction you can read on an explorer. Staged
 beats atomic here: one transaction that mints, configures and funds would be one
 thing to get wrong, and nothing to audit in between.
 
-## How it makes money
+## Commercial model
 
-The fee is live in this build. A hosted instance charges 0.25 percent of each
-merchant payment (`GLASSWING_FEE_BPS`, default 25), and the vault script
-enforces it the same way it enforces the caps. A self-hosted instance sets no
-fee address and charges nothing.
+Glasswing funds itself in two ways: a monthly subscription for the hosted
+service, and a small fee on each settlement that the vault script enforces. There
+is no token and no pre-mine. The software is open source, so anyone can run it
+and pay nothing. The paid part is the operation: hosting, monitoring, history and
+support.
 
-Two more models are plans, not shipped features:
+The subscription pays for the service. The fee pays for the protocol work: the
+validators, the tests and the reviews that keep the rules honest. A self-hosted
+instance sets no fee address and keeps 100 percent of every payment. A hosted
+vault pays the fee stated in its plan, and the rate is fixed in the script when
+the vault is created.
 
-- **Hosted control plane (SaaS).** Charge per workspace or per active vault per
-  month for the hosted API, dashboard, activity index, alerts and support. The
-  software is open source, so the paid part is the operation, not the code.
-- **Enterprise licence.** A per-deployment licence with the audit story:
-  immutable refusal log, allowlist, fee cap, and the tests that prove the agent
-  key cannot close the vault. Sold to teams whose agents move real money.
+The fee falls as the plan rises. A larger customer pays less per settlement and
+more per month, which is the usual trade: steady revenue for us, a lower take
+rate for them.
 
-None of this is validated yet. No customer has paid and no price has been
-tested. The rate and the two plans are a starting position. What makes them
-credible is the code that already runs: the limits, the activity record and the
-one-transaction revoke.
+| Plan | Price | Vaults | Fee per settlement | New unlock |
+| --- | --- | --- | --- | --- |
+| Sandbox | free | 1 | none | Devnet only. One agent key. Seven days of activity. Community support. |
+| Flight | $49 per month | 3 | 25 bps (0.25 percent) | Live networks. Email alerts on a refused spend. Webhooks. Ninety days of activity. |
+| Squadron | $199 per month | 25 | 15 bps | Five seats with roles. One year of activity. Audit log export. Priority support. |
+| Sovereign | from $1,500 per month, annual | custom | 0 to 10 bps | A dedicated deployment. A private indexer. A named contact. Audit pack and incident support. |
+
+What each row means:
+
+- **Sandbox** is the whole product on devnet. It exists so a team can try the
+  four-stage deploy and the refusal path before it trusts real money.
+- **Flight** is the first paid step. It unlocks live networks and alerting, which
+  is what a small team needs on day one: know when the agent was refused, and
+  know within minutes.
+- **Squadron** is for a team, not one operator. Roles and seats matter because a
+  treasury should not have one shared key, and the audit export is what a
+  finance team asks for first.
+- **Sovereign** is for an organisation that cannot share infrastructure. It gets
+  its own deployment, its own indexer, and a lower fee rate because it commits
+  for a year.
+
+Three rules keep the plans honest. The caps, the allowlist and the daily budget
+are script rules, so no plan can raise them or weaken them. The fee rate is a
+script parameter, so a plan can only offer a lower rate, never a hidden one. Plan
+limits such as the vault count are a billing gate in front of the API, not an
+on-chain rule, so you can always leave and keep operating your vaults.
+
+None of this is validated yet. No customer has paid, and no price has been
+tested. The prices and the limits are a starting position. What makes them
+credible is the code that already runs: the hard cap, the daily budget, the
+allowlist, the immutable activity record and the one-transaction revoke.
+
+## Where this goes next
+
+These are proposed, and none of them is built. They are listed so the plans
+above read as a roadmap and not as a claim.
+
+- **Several agent keys per vault, each with its own caps.** Today one agent key
+  can spend up to the vault limit. Per-key budgets would let a team run a cheap
+  research agent beside an expensive one.
+- **A spend approval step.** The agent asks, the operator approves in the
+  dashboard, and the approval is a signature. Useful for payments above a
+  comfort line.
+- **Alerts as a paid feature.** Email first, then webhooks, then a Slack app. The
+  refusal log is already immutable, so the alert is a read of something that
+  exists.
+- **Audit export.** A signed bundle of activity, policy and script hashes for a
+  chosen period. This is the expensive enterprise feature, and the chain data
+  already supports it.
+- **Cardano native token payments.** USDM first, then any allowlisted token. The
+  policy checks value already; it needs a table of accepted assets.
+- **A mainnet deployment with a public status page.** Uptime and latency for the
+  control API, so a Sovereign customer can see what they pay for.
 
 ## Run it
 
