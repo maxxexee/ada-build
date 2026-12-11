@@ -13,7 +13,7 @@ type SignStepProps = {
 const LABEL: Record<StepStatus, string> = {
   waiting: "queued",
   active: "in your wallet",
-  done: "confirmed",
+  done: "done",
   error: "stopped",
 };
 
@@ -31,8 +31,8 @@ export function SignStep({
     <section className="card">
       <h2 className="card-title">Sign four transactions</h2>
       <p className="muted">
-        Each step is built by the API, signed in your wallet, and confirmed on
-        preprod before the next one starts. Expect 10 to 60 seconds per step.
+        Each step is built by the API and signed in your wallet. The vault is
+        ready once the last transaction is in a block.
       </p>
 
       <ol className="steps">

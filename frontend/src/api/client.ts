@@ -80,8 +80,10 @@ export const api = {
   draft: (input: DraftInput) => post<{ draft: string }>("/api/vaults/draft", input),
   createStep: (step: CreateStepName, draft: string) =>
     post<CreateStepResult>(`/api/vaults/create/${step}`, { draft }),
-  submit: (cbor: string, address: string) =>
-    post<{ txHash: string; confirmed: boolean }>("/api/tx/submit", { cbor, address }),
+  submit: (cbor: string, address: string, wait = true) =>
+    post<{ txHash: string; confirmed: boolean }>("/api/tx/submit", { cbor, address, wait }),
+  txStatus: (txHash: string, address: string) =>
+    post<{ txHash: string; confirmed: boolean }>("/api/tx/status", { txHash, address }),
   spend: (address: string, merchantUrl: string, requirement: PaymentRequirement) =>
     post<SpendBuild>(`/api/vaults/${encodeURIComponent(address)}/spend`, {
       merchantUrl,

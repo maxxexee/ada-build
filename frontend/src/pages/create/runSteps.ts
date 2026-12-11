@@ -42,11 +42,32 @@ async function buildWithRetry(
   }
 }
 
-/** Build, sign and confirm the remaining create steps in order. */
+/**
+ * The last transaction spends what the one before it made, so its inclusion is
+ * proof that the whole chain landed. Waits for it once, at the end.
+ */
+async function waitForInclusion(txHash: string, admin: string): Promise<void> {
+  const status = await api.txStatus(txHash, admin);
+  if (!status.confirmed) {
+    throw new ApiError(
+      504,
+      "settlement_timeout",
+      "All four transactions are sent; the last one has not reached a block yet. The vault appears on the overview once it lands.",
+    );
+  }
+}
+
+/**
+ * Build, sign and broadcast the remaining create steps in order.
+ *
+ * Each step is built against the one before it before the chain indexes it, so
+ * the four transactions go out back to back instead of waiting on four blocks.
+ */
 export async function runCreateSteps(input: RunInput): Promise<RunResult> {
   let current = input.draft;
   let index = input.from;
   let address: string | null = null;
+  let lastTx = "";
   try {
     for (; index < CREATE_STEPS.length; index += 1) {
       input.onStep(index, "active");
@@ -58,12 +79,19 @@ export async function runCreateSteps(input: RunInput): Promise<RunResult> {
         input.onAddress(address);
       }
       const signed = await input.sign(built.tx.cbor);
-      await api.submit(signed, input.admin);
+      await api.submit(signed, input.admin, false);
+      lastTx = built.tx.hash;
       input.onStep(index, "done");
     }
-    return { address, failedAt: null, message: null };
   } catch (error) {
     input.onStep(index, "error");
     return { address, failedAt: index, message: describeError(error) };
   }
+  // Nothing is left to sign here, so a slow block is reported, not retried.
+  try {
+    await waitForInclusion(lastTx, input.admin);
+  } catch (error) {
+    return { address, failedAt: null, message: describeError(error) };
+  }
+  return { address, failedAt: null, message: null };
 }

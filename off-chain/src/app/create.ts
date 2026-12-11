@@ -1,4 +1,4 @@
-import { resolveTxHash, type UTxO } from "@meshsdk/core";
+import { resolveTxHash, type BuiltTx, type UTxO } from "@meshsdk/core";
 import type { Express, Request, Response } from "express";
 
 import {
@@ -6,6 +6,7 @@ import {
   buildPermissions,
   buildSettings,
   buildWalletMint,
+  outputOfBuild,
   scriptsFor,
   type UnsignedTx,
 } from "../glasswing/build.js";
@@ -32,6 +33,33 @@ import { upsertVault } from "./store.js";
 const SETTLEMENT_TIMEOUT_MS = 90_000;
 const POLL_MS = 2_000;
 const MIN_SEED_LOVELACE = 5_000_000n;
+
+/**
+ * Builds this process made whose transaction the chain has not indexed yet.
+ *
+ * A step can be built against these before its predecessor confirms, which is
+ * what lets the wallet sign all four without waiting for four blocks. They are
+ * only ever this server's own builds: a step never trusts a transaction it did
+ * not make, and a restart forgets them, so the flow falls back to reading the
+ * chain and waiting as it did before.
+ */
+const PENDING_TTL_MS = 15 * 60_000;
+const FAST_CREATE = process.env.GLASSWING_FAST_CREATE === "1";
+const pendingByKey = new Map<string, { built: BuiltTx; at: number }>();
+
+function remember(key: string, built: BuiltTx): void {
+  const cutoff = Date.now() - PENDING_TTL_MS;
+  for (const [other, entry] of pendingByKey) {
+    if (entry.at < cutoff) pendingByKey.delete(other);
+  }
+  pendingByKey.set(key, { built, at: Date.now() });
+}
+
+function recall(key: string): BuiltTx | null {
+  const entry = pendingByKey.get(key);
+  if (!entry || entry.at < Date.now() - PENDING_TTL_MS) return null;
+  return entry.built;
+}
 
 type TxView = {
   cbor: string;
@@ -144,6 +172,7 @@ async function handleSettings(
     throw new HttpError(409, "stale_draft", "The seed UTxO has been spent; request a new draft");
   }
   const tx = await buildSettings(chain, draft, seed);
+  remember(scriptsFor(draft).settingsUnit, tx.built);
   response.json({
     draft: encodeDraft(json),
     tx: view(tx, "settings", "Launch the settings script"),
@@ -164,7 +193,8 @@ async function handleWallet(
     scripts.settingsAddress,
     scripts.settingsUnit,
   );
-  if (!settings) {
+  const pendingSettings = settings ? null : recall(scripts.settingsUnit);
+  if (!settings && !pendingSettings) {
     throw new HttpError(409, "previous_step_unconfirmed", "The settings script is not on chain yet");
   }
 
@@ -188,7 +218,10 @@ async function handleWallet(
   }
 
   const finalScripts = scriptsFor(draft);
-  const tx = await buildWalletMint(chain, draft, seed);
+  const tx = await buildWalletMint(chain, draft, seed, pendingSettings ?? undefined);
+  // The permissions step spends this build's vault output, whether or not the
+  // chain has indexed it yet.
+  remember(finalScripts.address, tx.built);
   upsertVault({
     address: finalScripts.address,
     nftUnit: finalScripts.nftUnit,
@@ -212,10 +245,13 @@ async function handlePermissions(
   const draft = toVaultDraft(json, env);
   const scripts = scriptsFor(draft);
   const state = await readVaultChain(chain.provider, scripts.address, unitOf(draft));
-  if (!state) {
+  const pending = state ? null : recall(scripts.address);
+  const walletUtxo = state?.utxo ?? (pending ? outputOfBuild(pending, scripts.address) : null);
+  if (!walletUtxo) {
     throw new HttpError(409, "previous_step_unconfirmed", "The vault NFT is not on chain yet");
   }
-  const tx = await buildPermissions(chain, draft, state.utxo);
+  const tx = await buildPermissions(chain, draft, walletUtxo, pending ?? undefined);
+  remember(scripts.address, tx.built);
   response.json({
     draft: encodeDraft(json),
     tx: view(tx, "permissions", "Install the three spenders"),
@@ -232,10 +268,13 @@ async function handleFund(
   const draft = toVaultDraft(json, env);
   const scripts = scriptsFor(draft);
   const state = await readVaultChain(chain.provider, scripts.address, unitOf(draft));
-  if (!state) {
+  const pending = state ? null : recall(scripts.address);
+  const walletUtxo = state?.utxo ?? (pending ? outputOfBuild(pending, scripts.address) : null);
+  if (!walletUtxo) {
     throw new HttpError(409, "previous_step_unconfirmed", "The vault is not on chain yet");
   }
-  const tx = await buildFund(chain, draft, state.utxo, state.period);
+  const tx = await buildFund(chain, draft, walletUtxo, state?.period ?? null, pending ?? undefined);
+  remember(scripts.address, tx.built);
   response.json({
     draft: encodeDraft(json),
     tx: view(tx, "fund", "Deposit ADA and USDM into the vault"),
@@ -266,6 +305,16 @@ async function handleSubmit(
     const message = error instanceof Error ? error.message : String(error);
     throw new HttpError(502, "chain_rejected", message.slice(0, 300));
   }
+  // `wait: false` keeps the default contract (submit resolves on inclusion) and
+  // lets the create wizard broadcast all four steps before the first confirms.
+  //
+  // It is off unless GLASSWING_FAST_CREATE=1: building a step on an unconfirmed
+  // predecessor still produces, on some wallets, a transaction the ledger refuses
+  // for insufficient collateral, so the waiting path stays the default.
+  if (body.wait === false && FAST_CREATE) {
+    response.json({ txHash, confirmed: false });
+    return;
+  }
   if (!(await confirmTx(chain, txHash, address))) {
     throw new HttpError(
       504,
@@ -276,6 +325,23 @@ async function handleSubmit(
   response.json({ txHash, confirmed: true });
 }
 
+/** Polls one broadcast transaction until the chain indexes it. */
+async function handleTxStatus(
+  request: Request,
+  response: Response,
+  chain: AppChain,
+): Promise<void> {
+  const body = (request.body ?? {}) as Record<string, unknown>;
+  if (typeof body.txHash !== "string" || !/^[0-9a-f]{64}$/i.test(body.txHash)) {
+    throw new HttpError(400, "invalid_request", "txHash must be a 64 character hex hash");
+  }
+  if (body.address !== undefined && typeof body.address !== "string") {
+    throw new HttpError(400, "invalid_request", "address must be a string");
+  }
+  const confirmed = await confirmTx(chain, body.txHash, (body.address as string) ?? null);
+  response.json({ txHash: body.txHash, confirmed });
+}
+
 export function registerCreateRoutes(app: Express, env: AppEnv, chain: AppChain): void {
   app.post("/api/vaults/draft", route((q, s) => handleDraft(q, s, env, chain)));
   app.post("/api/vaults/create/settings", route((q, s) => handleSettings(q, s, env, chain)));
@@ -283,4 +349,5 @@ export function registerCreateRoutes(app: Express, env: AppEnv, chain: AppChain)
   app.post("/api/vaults/create/permissions", route((q, s) => handlePermissions(q, s, env, chain)));
   app.post("/api/vaults/create/fund", route((q, s) => handleFund(q, s, env, chain)));
   app.post("/api/tx/submit", route((q, s) => handleSubmit(q, s, chain)));
+  app.post("/api/tx/status", route((q, s) => handleTxStatus(q, s, chain)));
 }

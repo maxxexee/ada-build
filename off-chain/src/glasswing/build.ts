@@ -1,7 +1,9 @@
 import {
   TxBuilder,
   output,
+  toMeshUtxo,
   type Asset,
+  type BuiltTx,
   type NetworkInput,
   type PartEntry,
   type UTxO,
@@ -39,7 +41,11 @@ import {
 
 export type Chain = { provider: ChainProvider; network: NetworkInput };
 
-export type UnsignedTx = { cbor: string; txHash: string };
+/**
+ * An unsigned transaction, plus the build that made it. The build is what a later
+ * step passes as `after` so it can be built before the chain indexes this one.
+ */
+export type UnsignedTx = { cbor: string; txHash: string; built: BuiltTx };
 
 export type VaultDraft = {
   adminAddress: string;
@@ -75,10 +81,20 @@ async function build(
   chain: Chain,
   parts: PartEntry[],
   payer: string,
+  after?: BuiltTx,
 ): Promise<UnsignedTx> {
   const builder = new TxBuilder({ network: chain.network, provider: chain.provider });
-  const built = await builder.build(parts, { payer });
-  return { cbor: built.tx, txHash: built.txHash };
+  const built = await builder.build(parts, after ? { payer, after } : { payer });
+  return { cbor: built.tx, txHash: built.txHash, built };
+}
+
+/**
+ * The output a build pays to `address`, as a UTxO a later build can spend before
+ * the provider has seen it. Used instead of a chain read between create steps.
+ */
+export function outputOfBuild(built: BuiltTx, address: string): UTxO | null {
+  const found = built.outputs.find((entry) => entry.address === address);
+  return found ? toMeshUtxo(found) : null;
 }
 
 export async function buildSettings(
@@ -104,6 +120,7 @@ export async function buildWalletMint(
   chain: Chain,
   draft: VaultDraft,
   seed: UTxO,
+  after?: BuiltTx,
 ) {
   const scripts = scriptsFor(draft);
   return build(
@@ -118,6 +135,7 @@ export async function buildWalletMint(
       networkId: NETWORK_ID,
     }),
     draft.adminAddress,
+    after,
   );
 }
 
@@ -125,6 +143,7 @@ export async function buildPermissions(
   chain: Chain,
   draft: VaultDraft,
   walletUtxo: UTxO,
+  after?: BuiltTx,
 ) {
   const scripts = scriptsFor(draft);
   return build(
@@ -138,6 +157,7 @@ export async function buildPermissions(
       topUpLovelace: TOP_UP_LOVELACE,
     }),
     draft.adminAddress,
+    after,
   );
 }
 
@@ -146,6 +166,7 @@ export async function buildFund(
   draft: VaultDraft,
   walletUtxo: UTxO,
   period: { period: number; accSpend: number } | null = null,
+  after?: BuiltTx,
 ) {
   const scripts = scriptsFor(draft);
   // A deposit must not reset the spend accumulator; the deposit redeemer keeps
@@ -166,7 +187,7 @@ export async function buildFund(
       value: { lovelace: AGENT_FEE_ADA },
     }),
   ];
-  return build(chain, parts, draft.adminAddress);
+  return build(chain, parts, draft.adminAddress, after);
 }
 
 export type SpendResult = UnsignedTx & {
@@ -220,6 +241,7 @@ export async function buildSpend(
   return {
     cbor: built.tx,
     txHash: built.txHash,
+    built,
     nonce: `${vault.utxo.input.txHash}#${vault.utxo.input.outputIndex}`,
     nextState,
   };

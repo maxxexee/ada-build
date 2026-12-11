@@ -97,9 +97,12 @@ Each takes `{ "draft": "<base64url>" }` and returns:
 }
 ```
 
-When a step needs an earlier transaction on chain and it is not there yet, the
-response is `409 previous_step_unconfirmed`; retry in 5 seconds. If the draft's
-seed was spent, the response is `409 stale_draft`; request a new draft.
+A step can be built as soon as the one before it is built, without waiting for
+its block: the server keeps the builds it made and hands them to the next build
+as the transactions it must not re-spend. That state lives in the server process,
+so after a restart a step falls back to reading the chain and answers
+`409 previous_step_unconfirmed` until the earlier transaction is indexed. If the
+draft's seed was spent, the response is `409 stale_draft`; request a new draft.
 
 Step order and what each does:
 
@@ -127,9 +130,28 @@ Step order and what each does:
 is confirmed by watching that address for the transaction's output; otherwise the
 transaction endpoint is polled. Confirmation waits up to 90 seconds.
 
+`"wait": false` returns as soon as the node accepts the bytes, with
+`"confirmed": false` — but only when the server runs with
+`GLASSWING_FAST_CREATE=1`. Off by default: a step built on an unconfirmed
+predecessor is sometimes refused by the ledger for insufficient collateral on
+wallets whose UTxOs fragment, so the waiting path remains the default. With the
+flag on, the wizard broadcasts its four steps back to back and confirms the last
+one through `/api/tx/status`; because each step spends the one before it, the last
+landing is proof that all four did.
+
 ```json
 { "txHash": "9f2c…", "confirmed": true }
 ```
+
+### POST /api/tx/status
+
+```json
+{ "txHash": "9f2c…", "address": "addr_test1vq…" }
+```
+
+Polls one broadcast transaction, up to 90 seconds, and answers
+`{ "txHash": "…", "confirmed": true|false }`. `400 invalid_request` if `txHash`
+is not 64 hex characters.
 
 Errors: `400 invalid_request` (unparseable), `502 chain_rejected` (the ledger
 refused it, including policy rejections), `504 settlement_timeout` (broadcast but

@@ -16,7 +16,8 @@ once, and every payment is checked against them before it can exist.
 
 It is built for [x402](https://x402.org), the HTTP 402 payment flow, on Cardano.
 The agent hits a paid endpoint, gets a 402 with a price, pays from the vault, and
-the merchant serves the resource. The whole loop runs in about two seconds.
+the merchant serves the resource once the payment is in a block: seconds on a
+devnet, a block or two on preprod.
 
 ## What you get
 
@@ -27,10 +28,10 @@ the merchant serves the resource. The whole loop runs in about two seconds.
 - **A merchant allowlist.** The vault can only pay addresses you approved. A
   compromised agent cannot send funds to an attacker.
 - **Revoke in one transaction.** Closing the vault moves the money back to your
-  treasury immediately. It is not a pause, not a pending request, not an admin
-  screen with a spinner.
-- **One place to look.** Every payment, settled or rejected, with the reason and
-  the transaction hash.
+  treasury in a single transaction. It is not a pause, not a pending request, not
+  an admin screen with a spinner.
+- **One place to look.** Every payment that settled, with its transaction hash,
+  and every refusal with the rule that stopped it.
 - **No custody handoff.** Funds sit in a script you control, not in a platform
   account.
 
@@ -52,6 +53,14 @@ is worse than no button. Close is instant, final, and returns the funds.
 **Limits should not slip.** The daily window is anchored to fixed boundaries, so
 spending late in a period cannot push the reset forward and hand out a second
 budget.
+
+**Authority arrives in stages.** A vault is deployed in four transactions, in
+order: launch the settings script, mint the vault NFT, install the three
+spenders, then fund it. Each stage grants what the next one needs and is signed
+on its own, so money never sits in a vault whose policy is not installed yet,
+and every step is a separate transaction you can read on an explorer. Staged
+beats atomic here: one transaction that mints, configures and funds would be one
+thing to get wrong, and nothing to audit in between.
 
 ## Run it
 
@@ -171,9 +180,13 @@ What the screens do:
 - **Vaults**: the vaults this instance created, plus an open-by-address form for
   any vault address. The header shows the network, the provider and the asset.
 - **New vault**: the policy form, the agent key (24 words, shown once), then the
-  four transactions. Each step is built by the API, signed in the wallet, and
-  confirmed before the next one starts. The wizard retries
-  `previous_step_unconfirmed` on its own.
+  staged deployment: settings script, vault NFT, the three spenders, the deposit.
+  Each stage is built by the API, signed in the wallet and confirmed before the
+  next, so the vault's authority is granted in order and each stage is its own
+  transaction. The wizard retries `previous_step_unconfirmed` on its own.
+  `GLASSWING_FAST_CREATE=1` broadcasts all four back to back for a faster run;
+  it is off by default because a stage built on an unconfirmed predecessor can be
+  refused for collateral on a fragmented wallet.
 - **Vault**: balance and spend window read from chain, the caps and allowlist,
   and the activity table. Spending and closing are gated by the vault's
   `capabilities`, and the close button only enables for the admin wallet.
@@ -293,7 +306,7 @@ browser signs them, the server broadcasts them. The endpoints are:
 - `GET /api/health`
 - `POST /api/vaults/draft`
 - `POST /api/vaults/create/{settings,wallet,permissions,fund}`
-- `POST /api/tx/submit`
+- `POST /api/tx/submit` and `POST /api/tx/status`
 - `GET /api/vaults` and `GET /api/vaults/:address`
 - `GET /api/vaults/:address/payments`
 - `POST /api/vaults/:address/spend`

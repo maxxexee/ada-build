@@ -56,17 +56,24 @@ async function signSubmit(
   wallet: MeshWallet,
   cbor: string,
   address: string,
-): Promise<void> {
+  wait = true,
+): Promise<string> {
   const signed = await wallet.signTx(cbor, true);
-  const reply = await call<{ confirmed: boolean }>("/api/tx/submit", { cbor: signed, address });
+  const reply = await call<{ txHash: string; confirmed: boolean }>("/api/tx/submit", {
+    cbor: signed,
+    address,
+    wait,
+  });
   assert.equal(reply.status, 200, JSON.stringify(reply.body));
-  assert.equal(reply.body.confirmed, true);
+  assert.equal(reply.body.confirmed, wait);
+  return reply.body.txHash;
 }
 
 async function createVault(
   ctx: Awaited<ReturnType<typeof createChainContext>>,
   agentAddress: string,
   merchantAddress: string,
+  options: { fast?: boolean } = {},
 ): Promise<string> {
   const draftReply = await call<DraftBody>("/api/vaults/draft", {
     adminAddress: ctx.address,
@@ -83,15 +90,29 @@ async function createVault(
   let draft = draftReply.body.draft;
   let vault = "";
 
+  // Mirrors the server's kill switch: the pipelined path only runs when it is on.
+  const fast = options.fast === true && process.env.GLASSWING_FAST_CREATE === "1";
+  let lastTx = "";
   for (const purpose of ["settings", "wallet", "permissions", "fund"]) {
     const step = await call<StepBody>(`/api/vaults/create/${purpose}`, { draft });
     assert.equal(step.status, 200, `${purpose}: ${JSON.stringify(step.body)}`);
     draft = step.body.draft;
-    await signSubmit(ctx.provider, ctx.wallet, step.body.tx.cbor, ctx.address);
+    lastTx = await signSubmit(ctx.provider, ctx.wallet, step.body.tx.cbor, ctx.address, !fast);
     console.log(`[${purpose}] signed by the admin wallet`);
     if (purpose === "wallet") vault = step.body.address ?? "";
   }
   assert.ok(vault, "the wallet step returned no vault address");
+  if (fast) {
+    // The four transactions were broadcast without waiting; the last one is
+    // only buildable if the three before it are the ones it spends.
+    const status = await call<{ confirmed: boolean }>("/api/tx/status", {
+      txHash: lastTx,
+      address: ctx.address,
+    });
+    assert.equal(status.status, 200, JSON.stringify(status.body));
+    assert.equal(status.body.confirmed, true, "the last create transaction did not land");
+    console.log("[fast] four transactions broadcast back to back");
+  }
   console.log(`[vault] ${vault}`);
   return vault;
 }
@@ -227,7 +248,9 @@ async function main(): Promise<void> {
   const server = createApp(env, chain).listen(API_PORT);
 
   try {
-    const address = await createVault(ctx, agentAddress, merchantAddress);
+    // The four steps are built on each other and broadcast back to back; the
+    // wizard only waits once, for the last transaction.
+    const address = await createVault(ctx, agentAddress, merchantAddress, { fast: true });
     const view = await call<ViewBody>(`/api/vaults/${address}`);
     assert.equal(view.status, 200);
     assert.equal(view.body.status, "active");
