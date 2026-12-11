@@ -130,23 +130,83 @@ allowlist, the immutable activity record and the one-transaction revoke.
 
 ## Where this goes next
 
-These are proposed, and none of them is built. They are listed so the plans
-above read as a roadmap and not as a claim.
+None of this is built. Some parts already exist on Cardano or on Solana, and the
+item says which. They are listed so the plans above read as a roadmap and not as
+a claim.
 
+### Payments
+
+- **x402 `script` payments: pay into a script, not an address.** Cardano's x402
+  scheme has three ways to pay: to an address, into a [Masumi](https://masumi.network/)
+  escrow, or into any script the seller declares with a datum. Our spend leaves a
+  script, which a stock facilitator cannot settle, but a 402 payment landing in a
+  script is the missing direction. It would let a paid call carry a job or an
+  escrow with it instead of reaching a bare address.
+  See [Agentic Commerce on Cardano](https://developers.cardano.org/x402).
+- **A standard facilitator beside the self settled path.** The Cardano Foundation
+  runs a free, open source facilitator on mainnet and preprod that holds no keys
+  and signs nothing. It cannot settle a vault spend, and we say why below. It can
+  settle the two plain cases: a transfer to a seller address, and a lock into a
+  declared script. Using it there takes our merchant server out of the
+  settlement path for ordinary calls.
+- **`upto`: a ceiling now, the real amount later.** Solana's x402 v2 has an
+  `upto` scheme: the client authorizes a maximum, the seller settles what was
+  used, the rest comes back. On Cardano the agent locks the maximum into a job
+  script and the seller returns change. This fits token priced calls, where the
+  cost is unknown until the call ends.
+- **Payment channels, for bursts of small payments.** Today one vault UTxO means
+  two spends conflict. A [payment channel](https://solana.com/payment-channels)
+  escrows a ceiling once, runs many signed vouchers off chain, and settles once.
+  That turns a thousand small agent calls into two transactions. Plutus V3 has
+  `verifyEd25519Signature`, so a voucher check is possible. The work is a new
+  validator and a settle path, and it is the single largest speed gain available.
 - **Several agent keys per vault, each with its own caps.** Today one agent key
-  can spend up to the vault limit. Per-key budgets would let a team run a cheap
+  can spend up to the vault limit. Per key budgets would let a team run a cheap
   research agent beside an expensive one.
+
+### Authority
+
+Solana wallets for agents already solve most of this. Two designs are worth
+copying, [Swig](https://github.com/anagrambuild/swig-wallet) for scoped keys and
+the subscriptions program for repeat pulls. Both are Cardano script work, not a
+protocol change.
+
+- **Session keys per run.** A key that expires, is scoped to one merchant, and is
+  revoked on chain. Today the agent key lives as long as the vault, so a stolen
+  key spends until the period budget runs out. A session key shrinks that to one
+  run.
+- **A ceiling per merchant on top of the allowlist.** The allowlist says who can
+  be paid. A per merchant cap says how much, which is what a treasury actually
+  wants when one supplier is tiny and another is large.
+- **Sub-vaults per agent or strategy.** One parent vault funds several children,
+  each with its own cap and allowlist, so a failure in one cannot drain the
+  others. Swig calls these sub-accounts.
+- **A recovery role for a lost admin key.** Today a lost admin key is a lost
+  vault. A second admin key in the datum, usable only after a delay, gives the
+  owner a way back without giving an attacker one.
+- **Recurring authorisation with a period ceiling.** One approval, many pulls by
+  the merchant, each checked against a ceiling and a window. The period reset in
+  the policy is the seed of this; the pull side is new.
 - **A spend approval step.** The agent asks, the operator approves in the
-  dashboard, and the approval is a signature. Useful for payments above a
-  comfort line.
+  dashboard, and the approval is a signature. Useful for payments above a comfort
+  line.
+
+### Operations and trust
+
+- **A fee relay, so the agent needs no ADA.** Today the fund step sends the agent
+  5 ADA to pay network fees. A relay that adds a fee input to the signed
+  transaction removes that step and one whole class of support question.
+- **An allowlist backed by attestation.** Today a name and an address. A merchant
+  could prove control of its address once, and the allowlist would carry that
+  proof instead of a string the operator typed.
+- **Cardano native token payments.** USDM first, then any allowlisted token. The
+  policy checks value already; it needs a table of accepted assets.
 - **Alerts as a paid feature.** Email first, then webhooks, then a Slack app. The
   refusal log is already immutable, so the alert is a read of something that
   exists.
 - **Audit export.** A signed bundle of activity, policy and script hashes for a
   chosen period. This is the expensive enterprise feature, and the chain data
   already supports it.
-- **Cardano native token payments.** USDM first, then any allowlisted token. The
-  policy checks value already; it needs a table of accepted assets.
 - **A mainnet deployment with a public status page.** Uptime and latency for the
   control API, so a Sovereign customer can see what they pay for.
 
