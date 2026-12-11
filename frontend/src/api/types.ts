@@ -1,0 +1,118 @@
+/** Shapes from spec/api.md. The dashboard has no other source of truth. */
+
+export type Network = "devnet" | "preprod" | "preview" | "mainnet";
+
+export type Health = {
+  ok: boolean;
+  network: Network;
+  provider: "blockfrost" | "devnet" | "blockfrost-compatible";
+  asset: { policy: string; name: string; unit: string };
+  vaultCount: number;
+};
+
+export type VaultSummary = {
+  address: string;
+  createdAt: string;
+  adminAddress: string;
+};
+
+export type AllowlistEntry = { name: string; address: string };
+
+export type VaultPolicy = {
+  perPaymentUsdm: string;
+  dailyUsdm: string;
+  windowHours: number;
+  allowlist: AllowlistEntry[];
+};
+
+export type SpendWindow = {
+  windowStart: string;
+  windowEnd: string;
+  spentUsdm: string;
+  remainingUsdm: string;
+};
+
+export type VaultView = {
+  address: string;
+  network: Network;
+  status: "active" | "frozen";
+  nftUnit: string;
+  explorerUrl: string | null;
+  admin: { keyHash: string } | null;
+  agent: { keyHash: string } | null;
+  policy: VaultPolicy | null;
+  balance: { usdm: string; ada: string };
+  spend: SpendWindow | null;
+  capabilities: { spend: boolean; revoke: boolean; configure: boolean };
+};
+
+export type PaymentRow = {
+  id: string;
+  createdAt: string;
+  direction: "out" | "in";
+  merchantName: string | null;
+  counterparty: string;
+  amountUsdm: string;
+  status: "settled";
+  reason: string | null;
+  txHash: string;
+  explorerUrl: string | null;
+};
+
+export type TxEnvelope = {
+  cbor: string;
+  hash: string;
+  purpose?: string;
+  summary?: string;
+};
+
+export type CreateStepResult = {
+  draft: string;
+  tx: TxEnvelope;
+  address?: string;
+};
+
+export type CreateStepName = "settings" | "wallet" | "permissions" | "fund";
+
+export type DraftInput = {
+  adminAddress: string;
+  agentAddress: string;
+  config: {
+    perPaymentUsdm: string;
+    dailyUsdm: string;
+    windowHours: number;
+    allowlist: { address: string; name: string }[];
+  };
+  depositUsdm: string;
+};
+
+/** The `accepts[0]` object of an x402 challenge. */
+export type PaymentRequirement = {
+  scheme: string;
+  network: string;
+  amount: string;
+  asset: string;
+  payTo: string;
+  maxTimeoutSeconds: number;
+  extra: unknown;
+};
+
+export type PaymentRequired = {
+  x402Version: number;
+  error: string;
+  resource: { url: string; description: string; mimeType: string };
+  accepts: PaymentRequirement[];
+};
+
+export type SpendBuild = {
+  tx: { cbor: string; hash: string };
+  nonce: string;
+  payment: { amountUsdm: string; asset: string; payTo: string };
+  policy: { perPaymentUsdm: string; remainingTodayUsdm: string };
+};
+
+export type SettlementReceipt = {
+  success: boolean;
+  network: string;
+  transaction: string;
+};
