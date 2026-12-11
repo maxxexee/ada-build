@@ -28,13 +28,19 @@
     "prestart": "npm run bundle-blueprint",
     "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "control": "npm run bundle-blueprint && NODE_OPTIONS=--max-http-header-size=131072 tsx src/control/start.ts",
+    "e2e:devnet": "tsx src/glasswing/devnet.ts",
+    "e2e:x402": "NODE_OPTIONS=--max-http-header-size=131072 tsx src/x402/e2e.ts"
   },
   "dependencies": {
+    "@contracts-library/meshjs": "^0.2.0",
     "@meshsdk/core": "2.0.1",
-    "dotenv": "^16.4.0"
+    "dotenv": "^16.4.0",
+    "express": "^5.3.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
