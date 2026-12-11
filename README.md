@@ -388,7 +388,7 @@ cap scripts are used as published, through `@contracts-library/meshjs`. The
 scaffold's sample gift card validator (`on-chain/validators/giftcard.ak`) and
 its off-chain library are untouched boilerplate and are not part of the product.
 
-Upstream is Apache-2.0; this repository has not chosen a license yet.
+Upstream is Apache-2.0. This repository is Apache-2.0 too; see [LICENSE](LICENSE).
 
 ## Team
 
