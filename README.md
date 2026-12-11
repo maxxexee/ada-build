@@ -59,6 +59,8 @@ Prerequisites: Node (built and tested on v26), [Aiken](https://aiken-lang.org)
 for the on chain build, [just](https://github.com/casey/just), and Yaci DevKit
 for the local chain.
 
+### Local devnet
+
 ```bash
 # once, if you do not have the devkit
 npm install -g @bloxbean/yaci-devkit
@@ -73,18 +75,114 @@ npm install
 # no phrase handy? this prints a valid throwaway one
 node -e "const {MeshWallet}=require('@meshsdk/core');console.log(MeshWallet.brew().join(' '))"
 cp .env.example .env.local               # set MNEMONIC to that phrase
+npm run dev:asset                        # mints 100 test USDM, prints two env lines
+# put those two lines in .env.local, then
 npm run control
 ```
 
-`npm run control` prints the funded vault address and then serves the API on
-`http://127.0.0.1:4000`. Each boot deploys a fresh vault with 20 USDM and mints
-the demo asset, so you always start clean.
+The API then listens on `http://127.0.0.1:4000` and holds no key of its own.
+
+### Preprod
+
+```bash
+cd off-chain
+export BLOCKFROST_API_KEY=preprod...      # the reviewer's own provider key
+CARDANO_NETWORK=preprod \
+USDM_POLICY_ID=e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9 \
+USDM_ASSET_NAME=0014df10745553444d \
+npm run control
+```
+
+The policy id and asset name above are preprod tUSDM, Moneta's test
+stablecoin, minted from <https://tusdm.moneta.global>.
+
+### Preprod deployment
+
+The validators are live on preprod and the vault is funded with 20 tUSDM. Every
+value below is copied from `deployments/preprod.json`, which
+`npm run deploy:preprod` writes.
+
+| Item | Value |
+| --- | --- |
+| vault address | `addr_test1wrq38dyx96vvyfveqz974zyeqxap4296ca2gnq0r5y0syxgmugpfu` |
+| vault explorer | <https://preprod.cardanoscan.io/address/addr_test1wrq38dyx96vvyfveqz974zyeqxap4296ca2gnq0r5y0syxgmugpfu> |
+| settings address | `addr_test1wz4ramx7wx47pzm4g6pl9adfgjk30mawjje4ytthfe6eyyg7talg2` |
+| settings NFT policy id | `aa3eecde71abe08b754683f2f5a944ad17efae94b3522d774e759211` |
+| vault NFT policy id | `c113b4862e98c22599008bea889901ba1aa8bac7548981e3a11f0219` |
+| vault NFT asset name | `474c41535357494e47` |
+| spending policy id (glasswing_policy) | `4f48e9d1b8bd04b2d0d150c6d1124d8f3543c1b67e458ec926d18126` |
+| allowlist script hash | `bbf79ae236264f9c3626bd4222058a51419f6145ebcded5b69b149ae` |
+| fee cap script hash | `b88372c92fc3e65e226338c4c726bb57063f17e50220dc1c630b27d4` |
+| tUSDM policy id | `e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9` |
+| tUSDM asset name | `0014df10745553444d` |
+| admin address | `addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h` |
+| agent address | `addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt` |
+
+Vault caps: 2 tUSDM per payment, 10 tUSDM per 24 hour window, allowlist of the
+admin label `Treasury`; the agent address is always unioned into that allowlist
+because it pays the fee. Deployment transactions: settings
+`6fda587d362c9d6bed626f1030ecbd70b104c17cea4de399aeb98785d976e401`, vault mint
+`98eb385902e38f0441a721cfd9f3a96f9c516d952f7bb51b74594aa451d0443d`, permissions
+`07eed2e9679a1c47f1eb65d3962a4bb489425449fccd65e37ef3a1498ea82e40`, deposit
+`99ef9b6f0aedd8f3063080b83c36333b9f43ddbf5e6e5c9cd1fcdb28b8ed8959`.
+
+Deploy again with a funded phrase:
+
+```bash
+cd off-chain
+PREPROD_MNEMONIC="<funded preprod phrase>" npm run deploy:preprod
+```
+
+No provider key is needed for the deployment: with no `BLOCKFROST_API_KEY` set the
+script uses the keyless Koios preprod endpoint. It splits a pure ADA seed out of
+the faucet UTxO when the wallet has only one, writes the generated agent phrase
+to `off-chain/.data/preprod-agent.json` (mode 600, gitignored), and skips the
+tUSDM deposit when the wallet holds none. Test ADA comes from
+<https://faucet.preprod.world.dev.cardano.org/basic-faucet>.
+
+### Dashboard
+
+The dashboard is the operator console for the API above.
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173, proxies /api to 127.0.0.1:4000
+```
+
+It needs the control API running (`npm run control` in `off-chain`) and a CIP-30
+wallet extension on a test network. For a static build, `npm run build` writes
+`frontend/dist`; set `VITE_API_BASE` when the API is on another origin, because
+the Vite proxy only exists in development.
+
+What the screens do:
+
+- **Vaults**: the vaults this instance created, plus an open-by-address form for
+  any vault address. The header shows the network, the provider and the asset.
+- **New vault**: the policy form, the agent key (24 words, shown once), then the
+  four transactions. Each step is built by the API, signed in the wallet, and
+  confirmed before the next one starts. The wizard retries
+  `previous_step_unconfirmed` on its own.
+- **Vault**: balance and spend window read from chain, the caps and allowlist,
+  and the activity table. Spending and closing are gated by the vault's
+  `capabilities`, and the close button only enables for the admin wallet.
+- **Agent run**: paste the agent phrase, request the merchant's 402, see the
+  quoted price, then build, sign locally, and hand the payment to the merchant.
+  A refusal is shown as a policy refusal, with the reason, not as a failed
+  transaction.
 
 Build and test, from the repo root:
 
 ```bash
 just build      # on chain first, then off chain
 just test       # Aiken checks, TypeScript tests, devnet integration
+```
+
+With a devnet running, the API can also be driven end to end:
+
+```bash
+cd off-chain
+npm run e2e:api # HTTP wizard, real x402 purchase, both refusals, activity, revoke
 ```
 
 ## The technical part
@@ -177,61 +275,76 @@ trusts an unconfirmed payment.
 
 ### The control API
 
-`off-chain/src/control` runs the demo end to end: it funds a wallet, deploys the
-vault, starts four merchants on ports 4021 to 4024, and serves a small JSON API
-on port 4000 for the frontend. The contract is `spec/api.md`, and the endpoints
-are:
+`off-chain/src/app` serves the self-serve API on port 4000. The contract is
+`spec/api.md`. The server holds no key: it builds unsigned transactions, the
+browser signs them, the server broadcasts them. The endpoints are:
 
 - `GET /api/health`
-- `GET /api/vault`
-- `GET /api/payments?limit=20`
-- `POST /api/demo/purchase` with `{ "merchant": "premium-feed" }`
-- `POST /api/demo/over-cap`
-- `POST /api/vault/revoke`
+- `POST /api/vaults/draft`
+- `POST /api/vaults/create/{settings,wallet,permissions,fund}`
+- `POST /api/tx/submit`
+- `GET /api/vaults` and `GET /api/vaults/:address`
+- `GET /api/vaults/:address/payments`
+- `POST /api/vaults/:address/spend`
+- `POST /api/vaults/:address/revoke`
 
-Merchants `premium-feed` and `market-data` are on the allowlist. `unlisted-feed`
-is a valid merchant that is not, and `over-cap` prices at 4 USDM against a 2 USDM
-cap. The two rejection endpoints exist so the policy can be demonstrated in one
-click instead of argued about.
+A vault is created by the user's own wallet in four signed transactions. The
+admin key can only close; the agent key can only spend inside the policy, and
+pays fees from the 5 ADA the fund step sends it. Activity is read from the vault
+address's transaction history, so it survives a restart. `off-chain/src/x402/merchant.ts`
+is a reference merchant with CORS, so a browser can complete the 402 loop.
 
 ### What has been verified
 
-- `just build`: 7 validators, no Aiken warnings.
-- `just test`: Aiken checks including 19 on the policy, off chain TypeScript
-  tests, and the devnet integration test.
-- Live on a local devnet through the control API: a 1.5 USDM purchase settled in
-  about 2.3 seconds, a second 1.0 USDM purchase settled, a 4.0 USDM purchase was
-  rejected by the policy with `per_payment_cap`, an unlisted merchant was rejected
-  with `merchant_not_allowed`, revoke closed the vault, and the next purchase
-  returned 409 `vault_frozen`.
+- `npm run bridge:devnet`: the four creation transactions are built unsigned,
+  signed by a wallet that is not the server, and confirmed; a separate agent key
+  pays 1.5 USDM; a 4.0 USDM payment and an unlisted payee are both refused while
+  the transaction is built; close burns the NFT and the vault is gone.
+- `npm run e2e:api`: the same flow over HTTP, including a real x402 purchase
+  through a merchant, activity read from chain, and revoke returning a frozen
+  vault with zero balance.
 - `npm run e2e:x402` exercises the raw 402, sign, submit, serve loop without the
   API in front of it.
+- `npm run deploy:preprod`: the settings NFT, the vault NFT, the three spender
+  permissions and a 20 tUSDM deposit are all confirmed on preprod; the vault
+  reads back with 20 tUSDM and three spenders.
+- The on chain build is unchanged from the version that passed `just build` with
+  7 validators and no Aiken warnings.
 
-Rejections are script evaluation failures, not broadcast failures. The
-transaction is built, the ledger is asked, and the answer is no. That is the
-point.
+Rejections are script evaluation failures, not broadcast failures. Nothing is
+broadcast and then refused: the policy is asked while the transaction is built,
+and there is no transaction to submit. That is the point.
 
 ### What is not done yet
 
-- The demo runs on a local devnet only. Preprod needs a funded wallet, the real
-  USDM policy id and asset name, and a deployed vault. The runtime mints a test
-  asset today.
-- The payment log is in memory and a restart deploys a new vault. There is no
-  indexer, no persistence, and no history across restarts.
-- There is no auth on the control API and CORS is open. It is a localhost demo
-  server, not a hosted service.
-- One vault per process, shared by every client of that process.
+- The API needs a Blockfrost compatible REST base for a public network
+  (`BLOCKFROST_API_KEY`, or `DEMETER_API_KEY`). The deployment script is the only
+  path that runs keyless on Koios.
+- The dashboard signs in the browser through CIP-30, so it needs a wallet
+  extension and a page the extension will talk to. There is no hosted copy.
+- A vault created elsewhere is read only. Its caps are compiled into the policy
+  script parameters and cannot be recovered from the address, so this instance
+  cannot build a spend or a close for it.
+- Activity needs the provider's address transaction history. If the provider
+  cannot serve it, the endpoint returns `502 chain_unavailable`.
+- There is no auth on the control API and CORS is open. It is a localhost
+  server, not a hosted service. Vault policy parameters live in a local JSON
+  index (`.data/vaults.json`); the money and spend state are always on chain.
 - No refunds, no escrow, no dispute path. The merchant is paid on inclusion.
 
 ## Repository layout
 
 ```
 on-chain/validators/glasswing_policy.ak   the spending policy
-off-chain/src/glasswing/                  vault creation and payments
+off-chain/src/glasswing/protocol.ts       script derivation shared by every caller
+off-chain/src/glasswing/build.ts          unsigned transactions for create, spend, close
+off-chain/src/glasswing/read.ts           vault state read from any address
+off-chain/src/app/                        self-serve API: drafts, routes, index, history
 off-chain/src/x402/                       agent, merchant, wire format
-off-chain/src/control/                    demo runtime and HTTP API
+off-chain/src/control/                    HTTP server assembly
 spec/api.md                               frontend contract
 blueprint/plutus.json                     CIP 57 blueprint
+frontend/                                 self serve dashboard for spec/api.md
 ```
 
 ## Team
