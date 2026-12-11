@@ -78,6 +78,27 @@ and every step is a separate transaction you can read on an explorer. Staged
 beats atomic here: one transaction that mints, configures and funds would be one
 thing to get wrong, and nothing to audit in between.
 
+## How it makes money
+
+The fee is live in this build. A hosted instance charges 0.25 percent of each
+merchant payment (`GLASSWING_FEE_BPS`, default 25), and the vault script
+enforces it the same way it enforces the caps. A self-hosted instance sets no
+fee address and charges nothing.
+
+Two more models are plans, not shipped features:
+
+- **Hosted control plane (SaaS).** Charge per workspace or per active vault per
+  month for the hosted API, dashboard, activity index, alerts and support. The
+  software is open source, so the paid part is the operation, not the code.
+- **Enterprise licence.** A per-deployment licence with the audit story:
+  immutable refusal log, allowlist, fee cap, and the tests that prove the agent
+  key cannot close the vault. Sold to teams whose agents move real money.
+
+None of this is validated yet. No customer has paid and no price has been
+tested. The rate and the two plans are a starting position. What makes them
+credible is the code that already runs: the limits, the activity record and the
+one-transaction revoke.
+
 ## Run it
 
 Prerequisites: Node (built and tested on v26), [Aiken](https://aiken-lang.org)
