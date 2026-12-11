@@ -25,7 +25,7 @@ import {
 import type { OutRef, VaultScripts } from "../glasswing/protocol.js";
 import { readSettingsUtxo, readVaultChain } from "../glasswing/read.js";
 import { buildDraft, toVaultDraft, type DraftJson } from "./drafts.js";
-import type { AppEnv } from "./env.js";
+import { readFee, type AppEnv } from "./env.js";
 import { upsertVault } from "./store.js";
 
 /**
@@ -196,6 +196,7 @@ function preprodEnv(): AppEnv {
     },
     explorerBase: "https://preprod.cardanoscan.io",
     port: 4000,
+    fee: readFee("preprod"),
   };
 }
 

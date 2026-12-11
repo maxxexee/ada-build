@@ -6,8 +6,9 @@ import { WALLET_TOKEN_NAME } from "./protocol.js";
 /**
  * Reading a vault from chain, by address only. The NFT unit comes from the
  * address credential, so this works for vaults this instance never created.
- * The policy state is the only spender whose data is a two-int tuple, which is
- * how the policy spender is identified without knowing the parameters.
+ * The policy state is the only spender whose data is a tuple of ints, which is
+ * how the policy spender is identified without knowing the parameters. Vaults
+ * created before the settlement fee carry two ints instead of three.
  */
 
 export type SpenderEntry = { scriptHash: string; data: unknown };
@@ -16,7 +17,7 @@ export type VaultChainState = {
   utxo: UTxO;
   nftUnit: string;
   spenders: SpenderEntry[];
-  period: { period: number; accSpend: number } | null;
+  period: { period: number; accSpend: number; accFee: number } | null;
   lovelace: bigint;
   asset: bigint;
 };
@@ -39,11 +40,14 @@ function asPeriodState(data: DecodedData | undefined): number[] | null {
   const ctor = intOf(data.constructor);
   if (ctor !== 0) return null;
   const fields = data.fields;
-  if (!Array.isArray(fields) || fields.length !== 2) return null;
+  if (!Array.isArray(fields) || (fields.length !== 2 && fields.length !== 3)) {
+    return null;
+  }
   const period = intOf((fields[0] as DecodedData | undefined)?.int);
   const accSpend = intOf((fields[1] as DecodedData | undefined)?.int);
+  const accFee = intOf((fields[2] as DecodedData | undefined)?.int) ?? 0;
   if (period === null || accSpend === null) return null;
-  return [period, accSpend];
+  return [period, accSpend, accFee];
 }
 
 /**
@@ -100,7 +104,7 @@ export async function readVaultChain(
   for (const spender of spenders) {
     const state = asPeriodState(spender.data as DecodedData);
     if (state) {
-      period = { period: state[0], accSpend: state[1] };
+      period = { period: state[0], accSpend: state[1], accFee: state[2] };
       break;
     }
   }

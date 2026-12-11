@@ -139,8 +139,9 @@ export function VaultPage({ address, asset, onMutated }: VaultPageProps) {
           <RevokePanel view={view} asset={asset} onSettled={reload} />
           {!view.capabilities.spend && view.status === "active" ? (
             <p className="hint">
-              Read only. This instance has no policy parameters for the vault, so
-              it cannot build a spend or close.
+              Read only. This instance has no policy parameters for the vault,
+              because it did not create it or created it before the settlement
+              fee, so it cannot build a spend or close.
             </p>
           ) : null}
         </aside>

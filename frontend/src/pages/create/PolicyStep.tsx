@@ -155,9 +155,16 @@ function AllowlistEditor({ form, onChange }: FormProps) {
 type PolicyStepProps = FormProps & {
   onNext: () => void;
   disabled?: boolean;
+  fee: { bps: number; sweepMinUsdm: string } | null;
 };
 
-export function PolicyStep({ form, onChange, onNext, disabled = false }: PolicyStepProps) {
+export function PolicyStep({
+  form,
+  onChange,
+  onNext,
+  disabled = false,
+  fee,
+}: PolicyStepProps) {
   const [error, setError] = useState<string | null>(null);
 
   function submit(event: FormEvent) {
@@ -177,6 +184,14 @@ export function PolicyStep({ form, onChange, onNext, disabled = false }: PolicyS
       <PolicyFields form={form} onChange={onChange} />
       <AllowlistEditor form={form} onChange={onChange} />
       {error ? <p className="field-error">{error}</p> : null}
+      {fee && fee.bps > 0 ? (
+        <p className="hint">
+          Glasswing charges {fee.bps / 100}% of each payment, enforced by the
+          same script as your caps. It accrues on chain and sweeps to the
+          treasury once it reaches {Number(fee.sweepMinUsdm)} USDM; whatever is
+          still accruing when you close the vault is waived.
+        </p>
+      ) : null}
       <div className="card-actions">
         <span className="hint">
           The admin wallet needs 45 ADA and two pure ADA UTxOs of 5 ADA for the

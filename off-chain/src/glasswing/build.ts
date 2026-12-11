@@ -24,10 +24,12 @@ import {
   WALLET_TOKEN_NAME,
   datumWithState,
   deriveVault,
+  nextPeriodState,
   settingsDatum,
   spenderDatum,
   subtractAssets,
   type OutRef,
+  type PeriodState,
   type PolicyConfig,
   type VaultScripts,
 } from "./protocol.js";
@@ -62,6 +64,8 @@ const PAYOUT_ADA = 2_000_000n;
 const AGENT_FEE_ADA = 5_000_000n;
 const DEPOSIT_ADA = 30_000_000n;
 const TOP_UP_LOVELACE = 2_000_000n;
+/** Lovelace a swept fee output carries to satisfy min UTxO. */
+const FEE_OUTPUT_ADA = 1_500_000n;
 
 export function scriptsFor(draft: VaultDraft): VaultScripts {
   return deriveVault({
@@ -165,7 +169,7 @@ export async function buildFund(
   chain: Chain,
   draft: VaultDraft,
   walletUtxo: UTxO,
-  period: { period: number; accSpend: number } | null = null,
+  period: PeriodState | null = null,
   after?: BuiltTx,
 ) {
   const scripts = scriptsFor(draft);
@@ -192,13 +196,15 @@ export async function buildFund(
 
 export type SpendResult = UnsignedTx & {
   nonce: string;
-  nextState: { period: number; accSpend: number };
+  nextState: PeriodState;
+  /** Fee moved to the treasury in this transaction, in asset base units. */
+  swept: bigint;
 };
 
 export async function buildSpend(
   chain: Chain,
   draft: VaultDraft,
-  vault: { utxo: UTxO; period: { period: number; accSpend: number } | null },
+  vault: { utxo: UTxO; period: PeriodState | null },
   settingsUtxo: UTxO,
   request: { payTo: string; amount: bigint },
 ): Promise<SpendResult> {
@@ -210,32 +216,45 @@ export async function buildSpend(
   const validUntil = Math.min(period - 1, lower + 120_000);
   if (validUntil <= lower) throw new Error("Too close to the period boundary");
 
-  const current = vault.period ?? { period: 0, accSpend: 0 };
-  const nextState = {
+  const current = vault.period ?? { period: 0, accSpend: 0, accFee: 0 };
+  const { state: nextState, swept } = nextPeriodState(
+    current,
+    request.amount,
+    draft.config.feeBps,
+    draft.config.sweepMin,
     period,
-    accSpend:
-      current.period === period
-        ? current.accSpend + Number(request.amount)
-        : Number(request.amount),
-  };
+  );
 
   const payout: Asset[] = [
     { unit: "lovelace", quantity: PAYOUT_ADA.toString() },
     { unit: assetUnitOf(draft), quantity: request.amount.toString() },
   ];
-  const parts = walletSpendParts({
+  const feePayout: Asset[] =
+    swept > 0n
+      ? [
+          { unit: "lovelace", quantity: FEE_OUTPUT_ADA.toString() },
+          { unit: assetUnitOf(draft), quantity: swept.toString() },
+        ]
+      : [];
+  const parts: PartEntry[] = walletSpendParts({
     script: scripts.wallet,
     walletUtxo: vault.utxo,
     settingsUtxo,
     datum: datumWithState(scripts, nextState),
     payoutAddress: request.payTo,
     payoutAmount: payout,
-    changeAmount: subtractAssets(vault.utxo.output.amount, payout),
+    changeAmount: subtractAssets(vault.utxo.output.amount, [
+      ...payout,
+      ...feePayout,
+    ]),
     signers: [draft.agentKeyHash],
     spenderScripts: [scripts.policy, scripts.allowlist, scripts.feeCap],
     validFrom: lower,
     validUntil,
   });
+  if (feePayout.length > 0) {
+    parts.push(output({ address: draft.config.feeAddress, value: feePayout }));
+  }
 
   const built = await builder.build(parts, { payer: draft.agentAddress });
   return {
@@ -244,6 +263,7 @@ export async function buildSpend(
     built,
     nonce: `${vault.utxo.input.txHash}#${vault.utxo.input.outputIndex}`,
     nextState,
+    swept,
   };
 }
 

@@ -33,10 +33,18 @@ type ViewBody = {
   status: string;
   policy: { perPaymentUsdm: string } | null;
   balance: { usdm: string };
-  spend: { spentUsdm: string; remainingUsdm: string } | null;
+  spend: {
+    spentUsdm: string;
+    remainingUsdm: string;
+    accruedFeeUsdm: string;
+  } | null;
   capabilities: { spend: boolean };
 };
-type SpendBody = { tx: { cbor: string }; nonce: string };
+type SpendBody = {
+  tx: { cbor: string };
+  nonce: string;
+  fee: { bps: number; chargedUsdm: string; sweptUsdm: string };
+};
 type PaymentsBody = {
   payments: { direction: string; amountUsdm: string; txHash: string }[];
 };
@@ -134,6 +142,9 @@ async function buyOnce(
     requirement,
   });
   assert.equal(spend.status, 200, JSON.stringify(spend.body));
+  assert.equal(spend.body.fee.bps, 25);
+  assert.equal(spend.body.fee.chargedUsdm, "0.003750");
+  assert.equal(spend.body.fee.sweptUsdm, "0.003750", "the accrued fee did not sweep");
   const signed = await agent.signTx(spend.body.tx.cbor, true);
   const payload: PaymentPayload = {
     x402Version: 2,
@@ -243,6 +254,8 @@ async function main(): Promise<void> {
     asset: { policy: asset.policy, nameHex: asset.nameHex, unit, label: "USDM" },
     explorerBase: null,
     port: API_PORT,
+    // A low threshold so the first spend sweeps, exercising the fee path.
+    fee: { address: ctx.address, bps: 25, sweepMin: 3_000n },
   };
   const chain: AppChain = { provider: ctx.provider, network: ctx.network, env };
   const server = createApp(env, chain).listen(API_PORT);
@@ -261,8 +274,12 @@ async function main(): Promise<void> {
 
     const requirement = await buyOnce(address, agent, merchant);
     const afterSpend = await call<ViewBody>(`/api/vaults/${address}`);
-    assert.equal(afterSpend.body.balance.usdm, "18.500000");
+    // 1.5 USDM to the merchant plus the 0.00375 USDM settlement fee.
+    assert.equal(afterSpend.body.balance.usdm, "18.496250");
+    // The fee is excluded from the caps, so only the merchant payment counts.
     assert.equal(afterSpend.body.spend?.spentUsdm, "1.500000");
+    assert.equal(afterSpend.body.spend?.remainingUsdm, "8.500000");
+    assert.equal(afterSpend.body.spend?.accruedFeeUsdm, "0.000000");
 
     await assertRejections(address, requirement, unlistedAddress);
     await assertActivity(address);

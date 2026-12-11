@@ -24,7 +24,6 @@ import {
   slotStart,
   smartWalletScript,
   smartWalletScriptAddress,
-  spendingPeriodStateToData,
   walletConfigToData,
   walletDepositParts,
   walletCloseParts,
@@ -44,7 +43,11 @@ import {
   NETWORK_ID,
   WALLET_TOKEN_NAME,
   glasswingScript,
+  nextPeriodState,
+  periodStateData,
   subtractAssets,
+  type PeriodState,
+  type PolicyConfig,
 } from "./protocol.js";
 import { withInlineDatum } from "./read.js";
 
@@ -70,18 +73,7 @@ export type ChainContext = {
   reloadWallet: () => Promise<void>;
 };
 
-export type VaultConfig = {
-  /** USDM policy id, hex. */
-  assetPolicy: string;
-  /** USDM asset name, hex. */
-  assetName: string;
-  perPaymentMax: bigint;
-  periodMax: bigint;
-  intervalMs: number;
-  /** Addresses allowed to receive funds, besides the vault itself. */
-  allowlist: string[];
-  feeCapLovelace: number;
-};
+export type VaultConfig = PolicyConfig;
 
 export type Vault = {
   script: PlutusScript;
@@ -111,10 +103,9 @@ export type BuiltPayment = {
   selectedInputs: { txHash: string; outputIndex: number }[];
 };
 
-export type PeriodState = { period: number; accSpend: number };
-
 const MIN_ADA = 5_000_000n;
 const PAYOUT_ADA = 2_000_000n;
+const FEE_OUTPUT_ADA = 1_500_000n;
 
 function lovelaceOf(utxo: UTxO): bigint {
   const entry = utxo.output.amount.find((a) => a.unit === "lovelace");
@@ -336,7 +327,7 @@ export async function deployVault(
   const allowlist = fullRecipientAllowListScript({
     wallet: { kind: "script", hash: walletHash },
     walletTokenName: WALLET_TOKEN_NAME,
-    allowed: config.allowlist,
+    allowed: [...new Set([...config.allowlist, config.feeAddress])],
   });
   const feeCap = feeCapScript({
     wallet: { kind: "script", hash: walletHash },
@@ -350,7 +341,7 @@ export async function deployVault(
     spenders: [
       {
         scriptHash: policyHash,
-        data: spendingPeriodStateToData({ period: 0, accSpend: 0 }),
+        data: periodStateData({ period: 0, accSpend: 0, accFee: 0 }),
       },
       { scriptHash: allowHash, data: 0 },
       { scriptHash: feeHash, data: 0 },
@@ -425,9 +416,16 @@ export function readPeriodState(
 ): PeriodState {
   const entry = datum.spenders.find((s) => s.scriptHash === policyHash);
   if (!entry) throw new Error("Policy state missing from the vault datum");
-  const data = entry.data as { alternative: number; fields: [number, number] };
+  const data = entry.data as {
+    alternative: number;
+    fields: [number, number, number?];
+  };
   if (data.alternative !== 0) throw new Error("Unexpected policy state shape");
-  return { period: Number(data.fields[0]), accSpend: Number(data.fields[1]) };
+  return {
+    period: Number(data.fields[0]),
+    accSpend: Number(data.fields[1]),
+    accFee: Number(data.fields[2] ?? 0),
+  };
 }
 
 function withPeriodState(
@@ -438,9 +436,7 @@ function withPeriodState(
   return {
     ...datum,
     spenders: datum.spenders.map((s) =>
-      s.scriptHash === policyHash
-        ? { ...s, data: spendingPeriodStateToData(state) }
-        : s,
+      s.scriptHash === policyHash ? { ...s, data: periodStateData(state) } : s,
     ),
   };
 }
@@ -463,22 +459,29 @@ export async function buildPayment(
   const validUntil = Math.min(period - 1, lower + 120_000);
   if (validUntil <= lower) throw new Error("Too close to the period boundary");
 
-  const nextState: PeriodState = {
+  const { state: nextState, swept } = nextPeriodState(
+    current,
+    options.amount,
+    vault.config.feeBps,
+    vault.config.sweepMin,
     period,
-    accSpend:
-      current.period === period
-        ? current.accSpend + Number(options.amount)
-        : Number(options.amount),
-  };
+  );
   const nextDatum = withPeriodState(vault.datum, vault.policyHash, nextState);
 
   const payout: Asset[] = [
     { unit: "lovelace", quantity: PAYOUT_ADA.toString() },
     { unit: unitOf(vault.config), quantity: options.amount.toString() },
   ];
-  const change = subtractAssets(vault.utxo.output.amount, payout);
+  const feePayout: Asset[] =
+    swept > 0n
+      ? [
+          { unit: "lovelace", quantity: FEE_OUTPUT_ADA.toString() },
+          { unit: unitOf(vault.config), quantity: swept.toString() },
+        ]
+      : [];
+  const change = subtractAssets(vault.utxo.output.amount, [...payout, ...feePayout]);
 
-  const parts = walletSpendParts({
+  const parts: PartEntry[] = walletSpendParts({
     script: vault.script,
     walletUtxo: vault.utxo,
     settingsUtxo: vault.settingsUtxo,
@@ -491,6 +494,9 @@ export async function buildPayment(
     validFrom: lower,
     validUntil,
   });
+  if (feePayout.length > 0) {
+    parts.push(output({ address: vault.config.feeAddress, value: feePayout }));
+  }
 
   const snapshot = await builder.readPayer(ctx.wallet);
   const payer = {

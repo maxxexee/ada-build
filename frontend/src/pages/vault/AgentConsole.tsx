@@ -147,8 +147,9 @@ function DisabledPanel() {
     <section className="card" id="agent-run">
       <h2 className="card-title">Agent run</h2>
       <p className="card-sub">
-        Spending is off. The vault is closed, or this instance did not create it,
-        so it has no policy parameters to build a spend with.
+        Spending is off. The vault is closed, or this instance cannot derive its
+        policy parameters, because it did not create the vault or created it
+        before the settlement fee.
       </p>
     </section>
   );

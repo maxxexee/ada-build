@@ -14,17 +14,28 @@
 //// outside its scope; pair it with `asset_allow_list`, `fee_cap` and
 //// `full_recipient_allow_list` to bound what else the wallet can move and to
 //// whom.
+////
+//// Every spend also charges a settlement fee of `fee_bps` basis points of the
+//// merchant payment. The fee is not paid as its own output on every spend: an
+//// output can never carry less than min UTxO, so a 25 bps fee on a small
+//// payment would cost more in attached lovelace than it collects. Instead the
+//// fee accrues in `acc_fee` and is swept in one output to `fee_credential` on
+//// the first spend after the accrued amount reaches `sweep_min`. Accrual below
+//// `sweep_min` is waived when the vault is closed, because closing does not run
+//// this withdrawal.
 
 use aiken/collection/list
 use aiken/crypto.{ScriptHash}
 use aiken/interval
 use aiken/interval.{Finite}
-use cardano/address.{Credential, Script, from_script}
+use cardano/address.{
+  Credential, Script, VerificationKey, from_script, from_verification_key,
+}
 use cardano/assets
 use cardano/assets.{AssetName, Assets, PolicyId, quantity_of}
 use cardano/certificate.{Certificate, RegisterCredential}
 use cardano/transaction.{
-  InlineDatum, Input, Output, OutputReference, Transaction, placeholder,
+  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
 use contracts_library/smart_wallet/checks.{sum_at_credential}
 use contracts_library/smart_wallet/types.{WalletDatum}
@@ -32,10 +43,13 @@ use contracts_library/smart_wallet/withdrawal
 
 /// Mutable state: `period` is the end (POSIX ms) of the charged period, a fixed
 /// multiple of the script's `interval`; `0` means no period has started yet.
-/// `acc_spend` is the asset amount spent so far in that period.
+/// `acc_spend` is the merchant amount spent so far in that period. `acc_fee` is
+/// the settlement fee accrued since the last sweep, always below `sweep_min`
+/// once the transition is accepted.
 pub type SpendingPeriodState {
   period: Int,
   acc_spend: Int,
+  acc_fee: Int,
 }
 
 /// The initial state a wallet must store when adding this script.
@@ -44,24 +58,38 @@ pub fn initial_state_valid(data: Data) -> Bool {
   and {
     state.period == 0,
     state.acc_spend == 0,
+    state.acc_fee == 0,
   }
 }
 
-/// Parameters are usable when the period length is positive and both caps are
-/// non-negative, with the per-payment cap no larger than the period cap.
+/// Parameters are usable when the period length is positive, both caps are
+/// non-negative with the per-payment cap no larger than the period cap, the fee
+/// is within 0 and 100 percent, and the sweep threshold is positive.
 pub fn params_valid(
   interval: Int,
   per_payment_max: Int,
   period_max: Int,
+  fee_bps: Int,
+  sweep_min: Int,
 ) -> Bool {
-  interval > 0 && per_payment_max >= 0 && period_max >= 0 && per_payment_max <= period_max
+  and {
+    interval > 0,
+    per_payment_max >= 0,
+    period_max >= 0,
+    per_payment_max <= period_max,
+    fee_bps >= 0,
+    fee_bps <= bps_denominator,
+    sweep_min > 0,
+  }
 }
 
 /// Validate one `Spend`: both validity bounds must be finite and lie in the
-/// same `[start, end)` period, the outflow must fit the per-payment cap, and
-/// the cumulative outflow must fit the period cap. The current state is read
-/// from the wallet input datum and the next state from the wallet output datum,
-/// so the transition is enforced end-to-end by this script.
+/// same `[start, end)` period, the merchant payment must fit the per-payment
+/// cap, and the cumulative payment must fit the period cap. The fee output to
+/// `fee_credential` is excluded from both caps, so the platform fee never eats
+/// the budget the operator set. The current state is read from the wallet input
+/// datum and the next state from the wallet output datum, so the transition is
+/// enforced end-to-end by this script.
 pub fn validate_withdraw(
   self: Transaction,
   wallet: Credential,
@@ -72,6 +100,9 @@ pub fn validate_withdraw(
   per_payment_max: Int,
   period_max: Int,
   interval: Int,
+  fee_bps: Int,
+  sweep_min: Int,
+  fee_credential: Credential,
 ) -> Bool {
   expect Finite(lower) = self.validity_range.lower_bound.bound_type
   expect Finite(upper) = self.validity_range.upper_bound.bound_type
@@ -87,14 +118,21 @@ pub fn validate_withdraw(
     wallet_token_name,
     own_hash,
   )
-  if params_valid(interval, per_payment_max, period_max) {
-    let tx_spend = asset_outflow(
+  if params_valid(interval, per_payment_max, period_max, fee_bps, sweep_min) && fee_credential != wallet {
+    let gross = asset_outflow(
       self,
       wallet,
       wallet_token_name,
       asset_policy,
       asset_name,
     )
+    let fee_received = received_at(
+      self.outputs,
+      fee_credential,
+      asset_policy,
+      asset_name,
+    )
+    let payment = gross - fee_received
     let period = period_end(lower, interval)
     let same_period = if self.validity_range.upper_bound.is_inclusive {
       upper < period
@@ -103,28 +141,65 @@ pub fn validate_withdraw(
     }
     let same_as_current = current.period == period
     let within_period = if same_as_current {
-      current.acc_spend + tx_spend <= period_max
+      current.acc_spend + payment <= period_max
     } else {
-      tx_spend <= period_max
+      payment <= period_max
     }
     let expected_acc = if same_as_current {
-      current.acc_spend + tx_spend
+      current.acc_spend + payment
     } else {
-      tx_spend
+      payment
+    }
+    let accrued = current.acc_fee + fee_due(payment, fee_bps)
+    let sweep_due = accrued >= sweep_min
+    let fee_move_ok = if sweep_due {
+      fee_received == accrued
+    } else {
+      fee_received == 0
     }
     and {
       same_period,
       period > 0,
       period >= current.period,
-      tx_spend >= 0,
-      tx_spend <= per_payment_max,
+      payment >= 0,
+      payment <= per_payment_max,
       within_period,
       next.period == period,
       next.acc_spend == expected_acc,
+      next.acc_fee == if sweep_due { 0 } else { accrued },
+      fee_move_ok,
     }
   } else {
     False
   }
+}
+
+const bps_denominator = 10_000
+
+/// Fee owed on `payment`: charged in basis points, rounded up so a nonzero rate
+/// never rounds a real fee to zero.
+fn fee_due(payment: Int, fee_bps: Int) -> Int {
+  (payment * fee_bps + bps_denominator - 1) / bps_denominator
+}
+
+/// Sum of one asset across every output paid to `credential`.
+fn received_at(
+  outputs: List<Output>,
+  credential: Credential,
+  asset_policy: PolicyId,
+  asset_name: AssetName,
+) -> Int {
+  list.foldl(
+    outputs,
+    0,
+    fn(output, acc) {
+      if output.address.payment_credential == credential {
+        acc + quantity_of(output.value, asset_policy, asset_name)
+      } else {
+        acc
+      }
+    },
+  )
 }
 
 /// The end of the `[start, end)` period containing `time`: the next multiple of
@@ -164,6 +239,9 @@ validator glasswing_policy(
   per_payment_max: Int,
   period_max: Int,
   interval: Int,
+  fee_bps: Int,
+  sweep_min: Int,
+  fee_credential: Credential,
 ) {
   publish(_redeemer: Data, certificate: Certificate, self: Transaction) {
     withdrawal.reference_publish(
@@ -173,9 +251,13 @@ validator glasswing_policy(
       wallet_token_name,
       withdrawal.Spender,
       fn(d) {
-        params_valid(interval, per_payment_max, period_max) && initial_state_valid(
-          d,
-        )
+        params_valid(
+          interval,
+          per_payment_max,
+          period_max,
+          fee_bps,
+          sweep_min,
+        ) && initial_state_valid(d)
       },
     )
   }
@@ -192,6 +274,9 @@ validator glasswing_policy(
       per_payment_max,
       period_max,
       interval,
+      fee_bps,
+      sweep_min,
+      fee_credential,
     )
   }
 
@@ -210,6 +295,10 @@ const wallet_token = "wallet"
 const per_payment_max = 100
 const period_max = 300
 const interval_ms = 1_000
+const fee_bps = 250
+const sweep_min = 5
+const fee_key_hash = #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+const fees_to = VerificationKey(fee_key_hash)
 
 fn nft() -> Assets {
   assets.from_asset(wallet_policy, wallet_token, 1)
@@ -220,7 +309,11 @@ fn wallet_value(value: Assets) -> Assets {
 }
 
 fn state(period: Int, acc_spend: Int) -> SpendingPeriodState {
-  SpendingPeriodState { period, acc_spend }
+  SpendingPeriodState { period, acc_spend, acc_fee: 0 }
+}
+
+fn state_with_fee(period: Int, acc_spend: Int, acc_fee: Int) -> SpendingPeriodState {
+  SpendingPeriodState { period, acc_spend, acc_fee }
 }
 
 fn state_data(s: SpendingPeriodState) -> Data {
@@ -256,7 +349,7 @@ fn usdm(amount: Int) -> Assets {
   assets.from_asset(usdm_policy, usdm_name, amount)
 }
 
-fn withdraw(account: Credential, tx: Transaction) -> Bool {
+fn withdraw_with(rate: Int, threshold: Int, account: Credential, tx: Transaction) -> Bool {
   glasswing_policy.withdraw(
     Script(wallet_policy),
     wallet_token,
@@ -265,10 +358,26 @@ fn withdraw(account: Credential, tx: Transaction) -> Bool {
     per_payment_max,
     period_max,
     interval_ms,
+    rate,
+    threshold,
+    fees_to,
     0,
     account,
     tx,
   )
+}
+
+fn withdraw(account: Credential, tx: Transaction) -> Bool {
+  withdraw_with(0, sweep_min, account, tx)
+}
+
+fn fee_output(amount: Int) -> Output {
+  Output {
+    address: from_verification_key(fee_key_hash),
+    value: usdm(amount),
+    datum: NoDatum,
+    reference_script: None,
+  }
 }
 
 fn spend_tx(
@@ -297,6 +406,9 @@ test publish_accepts_initial_zero_state() {
     per_payment_max,
     period_max,
     interval_ms,
+    fee_bps,
+    sweep_min,
+    fees_to,
     0,
     RegisterCredential { credential: Script(own_hash), deposit: Never },
     Transaction {
@@ -315,6 +427,9 @@ test publish_rejects_nonzero_initial_state() fail {
     per_payment_max,
     period_max,
     interval_ms,
+    fee_bps,
+    sweep_min,
+    fees_to,
     0,
     RegisterCredential { credential: Script(own_hash), deposit: Never },
     Transaction {
@@ -458,4 +573,200 @@ test zero_outflow_allowed() {
     state(2000, 30),
   )
   withdraw(Script(own_hash), tx)
+}
+
+// -------------------------------------------------------------------- fees
+
+fn spend_tx_with_fees(
+  input_value: Assets,
+  output_value: Assets,
+  fee_amounts: List<Int>,
+  validity_range: interval.Interval,
+  current: SpendingPeriodState,
+  next: SpendingPeriodState,
+) -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [wallet_input(input_value, current)],
+    outputs: list.concat(
+      [wallet_output(output_value, next)],
+      list.map(fee_amounts, fee_output),
+    ),
+    validity_range,
+  }
+}
+
+fn fee_withdraw(tx: Transaction) -> Bool {
+  withdraw_with(fee_bps, sweep_min, Script(own_hash), tx)
+}
+
+test fee_accrues_below_threshold() {
+  let tx = spend_tx_with_fees(
+    usdm(100),
+    usdm(60),
+    [],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 0),
+    state_with_fee(2000, 40, 1),
+  )
+  fee_withdraw(tx)
+}
+
+test fee_does_not_count_against_the_caps() {
+  let tx = spend_tx_with_fees(
+    usdm(120),
+    usdm(20),
+    [],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 200, 0),
+    state_with_fee(2000, 300, 3),
+  )
+  fee_withdraw(tx)
+}
+
+test sweep_required_at_threshold() {
+  let tx = spend_tx_with_fees(
+    usdm(100),
+    usdm(60),
+    [5],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 4),
+    state_with_fee(2000, 35, 0),
+  )
+  fee_withdraw(tx)
+}
+
+test sweep_below_threshold_rejected() fail {
+  let tx = spend_tx_with_fees(
+    usdm(100),
+    usdm(60),
+    [2],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 1),
+    state_with_fee(2000, 40, 0),
+  )
+  fee_withdraw(tx)
+}
+
+test missing_sweep_rejected() fail {
+  let tx = spend_tx_with_fees(
+    usdm(100),
+    usdm(60),
+    [],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 4),
+    state_with_fee(2000, 40, 5),
+  )
+  fee_withdraw(tx)
+}
+
+test partial_sweep_rejected() fail {
+  let tx = spend_tx_with_fees(
+    usdm(100),
+    usdm(60),
+    [4],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 4),
+    state_with_fee(2000, 40, 0),
+  )
+  fee_withdraw(tx)
+}
+
+test over_sweep_rejected() fail {
+  let tx = spend_tx_with_fees(
+    usdm(100),
+    usdm(60),
+    [6],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 4),
+    state_with_fee(2000, 40, 0),
+  )
+  fee_withdraw(tx)
+}
+
+test payment_to_another_credential_is_not_a_fee() fail {
+  let other = Output {
+    address: from_verification_key(#"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
+    value: usdm(5),
+    datum: NoDatum,
+    reference_script: None,
+  }
+  let tx = spend_tx(
+    usdm(100),
+    usdm(60),
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 4),
+    state_with_fee(2000, 40, 0),
+  )
+  fee_withdraw(Transaction { ..tx, outputs: list.concat(tx.outputs, [other]) })
+}
+
+test zero_rate_accrues_nothing() {
+  let tx = spend_tx_with_fees(
+    usdm(100),
+    usdm(60),
+    [],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 0),
+    state_with_fee(2000, 40, 0),
+  )
+  withdraw(Script(own_hash), tx)
+}
+
+test fee_on_zero_payment_is_zero() {
+  let tx = spend_tx_with_fees(
+    usdm(100),
+    usdm(100),
+    [],
+    interval.between(1500, 1999),
+    state_with_fee(2000, 0, 0),
+    state_with_fee(2000, 0, 0),
+  )
+  fee_withdraw(tx)
+}
+
+test fee_credential_must_differ_from_wallet() fail {
+  glasswing_policy.withdraw(
+    Script(wallet_policy),
+    wallet_token,
+    usdm_policy,
+    usdm_name,
+    per_payment_max,
+    period_max,
+    interval_ms,
+    fee_bps,
+    sweep_min,
+    Script(wallet_policy),
+    0,
+    Script(own_hash),
+    spend_tx(
+      usdm(100),
+      usdm(60),
+      interval.between(1500, 1999),
+      state(2000, 0),
+      state(2000, 40),
+    ),
+  )
+}
+
+test rate_above_one_hundred_percent_rejected() fail {
+  let tx = spend_tx(
+    usdm(100),
+    usdm(60),
+    interval.between(1500, 1999),
+    state(2000, 0),
+    state(2000, 40),
+  )
+  withdraw_with(10_001, sweep_min, Script(own_hash), tx)
+}
+
+test zero_sweep_threshold_rejected() fail {
+  let tx = spend_tx(
+    usdm(100),
+    usdm(60),
+    interval.between(1500, 1999),
+    state(2000, 0),
+    state(2000, 40),
+  )
+  withdraw_with(fee_bps, 0, Script(own_hash), tx)
 }

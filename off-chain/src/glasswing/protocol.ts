@@ -1,7 +1,10 @@
 import {
   applyParamsToScript,
+  deserializeAddress,
+  mConStr0,
   resolveScriptHash,
   type Asset,
+  type Data,
   type PlutusScript,
 } from "@meshsdk/core";
 import {
@@ -12,7 +15,6 @@ import {
   settingsScriptAddress,
   smartWalletScript,
   smartWalletScriptAddress,
-  spendingPeriodStateToData,
   walletConfigToData,
   type SettingsDatum,
   type WalletDatum,
@@ -42,7 +44,55 @@ export type PolicyConfig = {
   intervalMs: number;
   allowlist: string[];
   feeCapLovelace: number;
+  /** Settlement fee in basis points of the merchant payment, 0 to 10_000. */
+  feeBps: number;
+  /** Accrued fee, in asset base units, that triggers a sweep to `feeAddress`. */
+  sweepMin: bigint;
+  /** Collects swept fees. Always added to the recipient allowlist. */
+  feeAddress: string;
 };
+
+/** The policy spender's datum: a spending window plus the un-swept fee. */
+export type PeriodState = { period: number; accSpend: number; accFee: number };
+
+export const BPS_DENOMINATOR = 10_000n;
+
+/** Base units owed on a payment, rounded up so a nonzero rate never charges 0. */
+export function feeDue(payment: bigint, feeBps: number): bigint {
+  if (payment <= 0n || feeBps === 0) return 0n;
+  const numerator = payment * BigInt(feeBps);
+  return (numerator + BPS_DENOMINATOR - 1n) / BPS_DENOMINATOR;
+}
+
+/**
+ * The datum transition the validator enforces: accrual until the threshold is
+ * reached, then a full sweep in the same transaction that pays the merchant.
+ */
+export function nextPeriodState(
+  current: PeriodState,
+  payment: bigint,
+  feeBps: number,
+  sweepMin: bigint,
+  period: number,
+): { state: PeriodState; swept: bigint } {
+  const accrued = BigInt(current.accFee) + feeDue(payment, feeBps);
+  const swept = accrued >= sweepMin ? accrued : 0n;
+  return {
+    state: {
+      period,
+      accSpend:
+        current.period === period
+          ? current.accSpend + Number(payment)
+          : Number(payment),
+      accFee: Number(accrued - swept),
+    },
+    swept,
+  };
+}
+
+export function periodStateData(state: PeriodState): Data {
+  return mConStr0([state.period, state.accSpend, state.accFee]);
+}
 
 export type VaultScripts = {
   settings: PlutusScript;
@@ -78,6 +128,9 @@ export function glasswingScript(
     { int: Number(config.perPaymentMax) },
     { int: Number(config.periodMax) },
     { int: config.intervalMs },
+    { int: config.feeBps },
+    { int: Number(config.sweepMin) },
+    feeCredentialData(config.feeAddress),
   ];
   return {
     code: applyParamsToScript(code, params, "JSON"),
@@ -93,10 +146,12 @@ export function deriveVault(params: {
   config: PolicyConfig;
 }): VaultScripts {
   const { adminKeyHash, agentKeyHash, agentAddress, seeds, config } = params;
-  // The recipient allowlist checks every output the wallet does not own, which
-  // includes the fee payer's change. The agent pays fees, so its address has to
-  // be allowed or every spend fails script evaluation.
-  const allowed = [...new Set([...config.allowlist, agentAddress])];
+  // The recipient allowlist checks every output the wallet does not own. That
+  // covers the agent's change and the settlement sweep, so both addresses have
+  // to be allowed or those transactions fail script evaluation.
+  const allowed = [
+    ...new Set([...config.allowlist, agentAddress, config.feeAddress]),
+  ];
 
   const settings = settingsScript({
     seedUtxo: seeds.settings,
@@ -161,17 +216,25 @@ export function settingsDatum(agentKeyHash: string): SettingsDatum {
 
 export function datumWithState(
   scripts: VaultScripts,
-  state: { period: number; accSpend: number },
+  state: PeriodState,
 ): WalletDatum {
   const datum = spenderDatum(scripts);
   return {
     ...datum,
     spenders: datum.spenders.map((spender) =>
       spender.scriptHash === scripts.policyHash
-        ? { ...spender, data: spendingPeriodStateToData(state) }
+        ? { ...spender, data: periodStateData(state) }
         : spender,
     ),
   };
+}
+
+/** Plutus `Credential`: constructor 0 for a key hash, 1 for a script hash. */
+function feeCredentialData(address: string): object {
+  const { pubKeyHash, scriptHash } = deserializeAddress(address);
+  if (pubKeyHash) return { constructor: 0, fields: [{ bytes: pubKeyHash }] };
+  if (scriptHash) return { constructor: 1, fields: [{ bytes: scriptHash }] };
+  throw new Error(`Fee address has no credential: ${address}`);
 }
 
 /** Remove a payout from a vault's assets, keeping min ADA for the change. */
@@ -201,7 +264,7 @@ export function spenderDatum(scripts: VaultScripts): WalletDatum {
     spenders: [
       {
         scriptHash: scripts.policyHash,
-        data: spendingPeriodStateToData({ period: 0, accSpend: 0 }),
+        data: periodStateData({ period: 0, accSpend: 0, accFee: 0 }),
       },
       { scriptHash: scripts.allowHash, data: 0 },
       { scriptHash: scripts.feeHash, data: 0 },

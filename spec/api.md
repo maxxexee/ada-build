@@ -179,6 +179,7 @@ type VaultView = {
     dailyUsdm: string;
     windowHours: number;
     allowlist: { name: string; address: string }[];
+    settlementFee: { bps: number; feeAddress: string; sweepMinUsdm: string } | null; // null for pre-fee vaults
   } | null;                      // null for vaults not created through this instance
   balance: { usdm: string; ada: string };
   spend: {
@@ -186,6 +187,8 @@ type VaultView = {
     windowEnd: string;           // ISO
     spentUsdm: string;
     remainingUsdm: string;
+    accruedFeeUsdm: string | null; // fee held since the last sweep, null before the fee
+    sweepAtUsdm: string | null;  // accrued amount that triggers a sweep
   } | null;                      // null for foreign vaults, whose window is unknown
   capabilities: { spend: boolean; revoke: boolean; configure: boolean };
 };
@@ -195,7 +198,10 @@ type VaultView = {
 are recorded at creation and cannot be recovered from the chain, because the
 caps are compiled into the script parameters. A foreign vault shows its balance
 and script hashes but no caps and no window; `capabilities` turns spending and
-closing off.
+closing off. A vault this instance created before the settlement fee existed is
+in the same read-only state: its stored draft has no fee terms, so this build
+cannot derive its script, and `settlementFee`, `accruedFeeUsdm` and `sweepAtUsdm`
+are `null`.
 
 A vault created here whose NFT is gone is `frozen` with zero balances, so the
 page survives a revoke. An address this instance never saw and that holds no NFT
@@ -228,7 +234,9 @@ Newest first, `limit` from 1 to 100. Rows are the net movement of the counted
 asset per transaction at the vault address, read through the Blockfrost-compatible
 REST API, so they survive a restart. A deposit is an `in` row, a payment and a
 close are `out` rows. `merchantName` is filled from the allowlist names recorded
-at creation. `502 chain_unavailable` if the provider cannot be read.
+at creation. A swept settlement fee is not a row: the merchant amount is what
+was paid to the payee, not what left the vault. `502 chain_unavailable` if the
+provider cannot be read.
 
 ## Agent spending
 
@@ -259,9 +267,14 @@ server re-checks it and returns:
   "tx": { "cbor": "84a4…", "hash": "9f2c…" },
   "nonce": "aa11…#0",
   "payment": { "amountUsdm": "1.500000", "asset": "…", "payTo": "addr_test1vq…" },
-  "policy": { "perPaymentUsdm": "2.000000", "remainingTodayUsdm": "8.500000" }
+  "policy": { "perPaymentUsdm": "2.000000", "remainingTodayUsdm": "8.500000" },
+  "fee": { "bps": 25, "chargedUsdm": "0.003750", "sweptUsdm": "0.003750" }
 }
 ```
+
+`fee.chargedUsdm` is the fee this payment adds to the accrued total and
+`fee.sweptUsdm` is the amount the same transaction moves to the fee address
+(zero until the accrued total reaches the vault's sweep threshold).
 
 `422` before building anything:
 
@@ -314,7 +327,8 @@ Non-2xx bodies are `{ "error": "machine_code", "message": "human text" }`.
 - `400 invalid_request`
 - `404 vault_not_found`
 - `409 vault_frozen` / `not_admin` / `previous_step_unconfirmed` / `stale_draft`
-  / `asset_mismatch` / `retry_later`
+  / `asset_mismatch` / `retry_later` / `vault_predates_fee` (a draft stored
+  before the settlement fee existed; create a new vault)
 - `422 per_payment_cap` / `daily_cap` / `insufficient_balance`
   / `merchant_not_allowed` / `asset_not_supported` / `policy_rejected`
 - `502 chain_rejected` / `chain_unavailable`
@@ -331,9 +345,14 @@ Non-2xx bodies are `{ "error": "machine_code", "message": "human text" }`.
   "network": "preprod",
   "provider": "blockfrost",
   "asset": { "policy": "…", "name": "USDM", "unit": "…" },
-  "vaultCount": 3
+  "vaultCount": 3,
+  "fee": { "bps": 25, "feeAddress": "addr_test1vq…", "sweepMinUsdm": "2.000000" }
 }
 ```
+
+`fee` describes what this instance charges on vaults it creates. `bps` is basis
+points (25 is 0.25 percent); `feeAddress` is the collecting address; `sweepMinUsdm`
+is the accrued amount that triggers a sweep. `bps` is 0 when the fee is off.
 
 `provider` is `blockfrost` for a hosted project id, `devnet` for a local chain,
 and `blockfrost-compatible` for a custom endpoint. The frontend reads `network`
@@ -347,6 +366,10 @@ Configuration is entirely by env:
 - `CARDANO_NETWORK`: `preview`, `preprod` or `mainnet` (default `preprod`).
 - `USDM_POLICY_ID`, `USDM_ASSET_NAME`, optional `USDM_LABEL`.
 - `PORT` (default 4000).
+- `GLASSWING_FEE_ADDRESS`: collector of the settlement fee. Unset means no fee.
+- `GLASSWING_FEE_BPS`: rate in basis points, integer 0 to 10000, default 25 when
+  a fee address is set. A nonzero rate without an address is an error.
+- `GLASSWING_SWEEP_MIN`: accrued USDM amount that triggers a sweep, default 2.
 
 ## Frontend checklist
 

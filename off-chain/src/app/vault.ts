@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 
 import { buildClose, buildSpend, scriptsFor } from "../glasswing/build.js";
+import { feeDue } from "../glasswing/protocol.js";
 import {
   nftUnitFor,
   readSettingsUtxo,
@@ -74,6 +75,25 @@ function requireStored(address: string): Stored {
   return stored;
 }
 
+/**
+ * The settlement terms a vault was created with. A vault stored before the fee
+ * existed has none, and this build cannot build a spend for it either, because
+ * the fee is part of the policy script parameters.
+ */
+function settlementFeeOf(
+  stored: Stored,
+): { bps: number; feeAddress: string; sweepMinUsdm: string } | null {
+  const { draft } = stored;
+  if (typeof draft.feeBps !== "number" || typeof draft.sweepMin !== "string") {
+    return null;
+  }
+  return {
+    bps: draft.feeBps,
+    feeAddress: draft.feeAddress,
+    sweepMinUsdm: formatUsdm(BigInt(draft.sweepMin)),
+  };
+}
+
 function policyView(stored: Stored | null): object | null {
   if (!stored) return null;
   return {
@@ -84,12 +104,14 @@ function policyView(stored: Stored | null): object | null {
       name: entry.name ?? "",
       address: entry.address,
     })),
+    settlementFee: settlementFeeOf(stored),
   };
 }
 
 function spendView(stored: Stored | null, state: VaultChainState | null): object | null {
   if (!stored || !state) return null;
   const interval = stored.draft.intervalMs;
+  const fee = settlementFeeOf(stored);
   const { windowEnd, spent } = currentWindow(interval, state.period);
   const daily = BigInt(stored.draft.periodMax);
   return {
@@ -97,6 +119,8 @@ function spendView(stored: Stored | null, state: VaultChainState | null): object
     windowEnd: new Date(windowEnd).toISOString(),
     spentUsdm: formatUsdm(spent),
     remainingUsdm: formatUsdm(daily > spent ? daily - spent : 0n),
+    accruedFeeUsdm: fee ? formatUsdm(BigInt(state.period?.accFee ?? 0)) : null,
+    sweepAtUsdm: fee?.sweepMinUsdm ?? null,
   };
 }
 
@@ -130,9 +154,11 @@ function vaultView(
       ada: formatUsdm(active ? state.lovelace : 0n),
     },
     spend: spendView(stored, state),
+    // A pre-fee vault is readable but not operable: its policy hash was built
+    // from the old parameter list, so this build cannot derive its script.
     capabilities: {
-      spend: Boolean(stored && active),
-      revoke: Boolean(stored && active),
+      spend: Boolean(stored && active && settlementFeeOf(stored)),
+      revoke: Boolean(stored && active && settlementFeeOf(stored)),
       configure: false,
     },
   };
@@ -188,7 +214,14 @@ async function handlePayments(
   for (const entry of stored?.draft.allowlistNames ?? []) {
     if (entry.name) names.set(entry.address, entry.name);
   }
-  const rows = await readHistory(env, address, assetUnitOf(stored, env), limit, names);
+  const rows = await readHistory(
+    env,
+    address,
+    assetUnitOf(stored, env),
+    limit,
+    names,
+    env.fee.address ?? undefined,
+  );
   response.json({ payments: rows });
 }
 
@@ -267,6 +300,11 @@ async function handleSpend(
     policy: {
       perPaymentUsdm: formatUsdm(draft.config.perPaymentMax),
       remainingTodayUsdm: formatUsdm(remaining - requirement.amount),
+    },
+    fee: {
+      bps: stored.draft.feeBps,
+      chargedUsdm: formatUsdm(feeDue(requirement.amount, stored.draft.feeBps)),
+      sweptUsdm: formatUsdm(result.swept),
     },
   });
 }

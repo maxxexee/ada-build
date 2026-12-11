@@ -5,6 +5,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import type { AppChain } from "../app/chain.js";
 import { registerCreateRoutes } from "../app/create.js";
 import type { AppEnv } from "../app/env.js";
+import { formatUsdm } from "../app/drafts.js";
 import { sendError } from "../app/http.js";
 import { listVaults } from "../app/store.js";
 import { registerVaultRoutes } from "../app/vault.js";
@@ -44,6 +45,11 @@ export function createApp(env: AppEnv, chain: AppChain): Express {
         unit: env.asset.unit,
       },
       vaultCount: listVaults().length,
+      fee: {
+        bps: env.fee.bps,
+        feeAddress: env.fee.address,
+        sweepMinUsdm: formatUsdm(env.fee.sweepMin),
+      },
     });
   });
 

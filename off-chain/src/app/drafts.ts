@@ -47,6 +47,10 @@ export type DraftJson = {
   allowlistNames: AllowlistEntry[];
   depositUsdm: string;
   seeds: { settings: OutRef; wallet: OutRef };
+  /** Added with the settlement fee; drafts created before it lack these. */
+  feeBps: number;
+  sweepMin: string;
+  feeAddress: string;
 };
 
 export function parseUsdm(value: unknown, field: string): bigint {
@@ -220,6 +224,9 @@ export function buildDraft(
     allowlistNames: config.allowlistNames,
     depositUsdm: depositUsdm.toString(),
     seeds: pickSeeds(utxos),
+    feeBps: env.fee.bps,
+    feeAddress: env.fee.address ?? adminAddress,
+    sweepMin: env.fee.sweepMin.toString(),
   };
 }
 
@@ -263,6 +270,17 @@ export function toVaultDraft(draft: DraftJson, env: AppEnv): VaultDraft {
   if (perPaymentMax <= 0n || periodMax <= 0n || perPaymentMax > periodMax) {
     throw new HttpError(400, "invalid_request", "draft caps are inconsistent");
   }
+  if (
+    typeof draft.feeBps !== "number" ||
+    typeof draft.feeAddress !== "string" ||
+    typeof draft.sweepMin !== "string"
+  ) {
+    throw new HttpError(
+      409,
+      "vault_predates_fee",
+      "This vault was created before the settlement fee and cannot be operated by this build",
+    );
+  }
   return {
     adminAddress: draft.adminAddress,
     adminKeyHash,
@@ -278,6 +296,9 @@ export function toVaultDraft(draft: DraftJson, env: AppEnv): VaultDraft {
       intervalMs: draft.intervalMs,
       allowlist: draft.allowlist,
       feeCapLovelace: draft.feeCapLovelace,
+      feeBps: draft.feeBps,
+      sweepMin: BigInt(draft.sweepMin),
+      feeAddress: draft.feeAddress,
     },
   };
 }

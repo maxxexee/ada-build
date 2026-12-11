@@ -5,30 +5,19 @@ import { useWallet } from "../wallet/context.js";
 import { AgentStep } from "./create/AgentStep.js";
 import { PolicyStep } from "./create/PolicyStep.js";
 import { SignStep } from "./create/SignStep.js";
+import { Stepper } from "./create/Stepper.js";
 import { useCreateWizard } from "./create/useCreateWizard.js";
 
-const STEPS = [
-  { key: "policy", label: "Policy and allowlist" },
-  { key: "agent", label: "Agent key" },
-  { key: "sign", label: "Four signatures" },
-] as const;
-
-function Stepper({ stage }: { stage: "policy" | "agent" | "sign" }) {
-  const current = STEPS.findIndex((step) => step.key === stage);
+function AdminBadge({ address, name }: { address: string; name: string | null }) {
   return (
-    <div className="stepper">
-      {STEPS.map((step, index) => (
-        <div
-          key={step.key}
-          className={`stepper-step ${index === current ? "active" : ""} ${
-            index < current ? "done" : ""
-          }`}
-        >
-          <b>{index + 1}</b>
-          {step.label}
-        </div>
-      ))}
-    </div>
+    <p className="wallet-line">
+      Admin{" "}
+      <span className="chip">
+        <span className="status-dot" />
+        <span className="mono">{shortAddress(address, 14, 8)}</span>
+      </span>
+      {name ? <span className="muted"> via {name}</span> : null}
+    </p>
   );
 }
 
@@ -52,14 +41,7 @@ export function CreatePage({ health }: { health: Health | null }) {
       <Stepper stage={wizard.stage} />
 
       {wallet.address ? (
-        <p className="wallet-line">
-          Admin{" "}
-          <span className="chip">
-            <span className="status-dot" />
-            <span className="mono">{shortAddress(wallet.address, 14, 8)}</span>
-          </span>
-          {wallet.name ? <span className="muted"> via {wallet.name}</span> : null}
-        </p>
+        <AdminBadge address={wallet.address} name={wallet.name} />
       ) : (
         <Notice kind="info" title="Connect your admin wallet">
           The admin wallet creates the vault and is the only key that can close
@@ -79,6 +61,7 @@ export function CreatePage({ health }: { health: Health | null }) {
           onChange={wizard.setForm}
           onNext={() => wizard.setStage("agent")}
           disabled={wallet.address === null}
+          fee={health?.fee ?? null}
         />
       ) : null}
 

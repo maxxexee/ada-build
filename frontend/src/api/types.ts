@@ -8,6 +8,7 @@ export type Health = {
   provider: "blockfrost" | "devnet" | "blockfrost-compatible";
   asset: { policy: string; name: string; unit: string };
   vaultCount: number;
+  fee: { bps: number; feeAddress: string | null; sweepMinUsdm: string };
 };
 
 export type VaultSummary = {
@@ -23,6 +24,7 @@ export type VaultPolicy = {
   dailyUsdm: string;
   windowHours: number;
   allowlist: AllowlistEntry[];
+  settlementFee: { bps: number; feeAddress: string; sweepMinUsdm: string } | null;
 };
 
 export type SpendWindow = {
@@ -30,6 +32,8 @@ export type SpendWindow = {
   windowEnd: string;
   spentUsdm: string;
   remainingUsdm: string;
+  accruedFeeUsdm: string | null;
+  sweepAtUsdm: string | null;
 };
 
 export type VaultView = {
@@ -109,6 +113,7 @@ export type SpendBuild = {
   nonce: string;
   payment: { amountUsdm: string; asset: string; payTo: string };
   policy: { perPaymentUsdm: string; remainingTodayUsdm: string };
+  fee: { bps: number; chargedUsdm: string; sweptUsdm: string };
 };
 
 export type SettlementReceipt = {

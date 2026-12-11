@@ -8,6 +8,12 @@ type PolicyPanelProps = {
   agentHash: string | null;
 };
 
+function feeLabel(fee: VaultPolicy["settlementFee"], asset: string): string {
+  if (!fee || fee.bps === 0) return "none";
+  const rate = fee.bps / 100;
+  return `${rate}% of each payment, swept at ${Number(fee.sweepMinUsdm)} ${asset}`;
+}
+
 export function PolicyPanel({ policy, asset, adminHash, agentHash }: PolicyPanelProps) {
   if (!policy) {
     return (
@@ -42,6 +48,10 @@ export function PolicyPanel({ policy, asset, adminHash, agentHash }: PolicyPanel
           <dd>
             {policy.dailyUsdm.replace(/\.?0+$/, "")} {asset} / {policy.windowHours}h
           </dd>
+        </div>
+        <div>
+          <dt>Settlement fee</dt>
+          <dd>{feeLabel(policy.settlementFee, asset)}</dd>
         </div>
         <div>
           <dt>Agent key</dt>

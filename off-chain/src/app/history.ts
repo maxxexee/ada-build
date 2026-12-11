@@ -48,10 +48,16 @@ function quantityAt(entries: AddressedEntry[], address: string, unit: string): b
     .reduce((sum, asset) => sum + BigInt(asset.quantity), 0n);
 }
 
-function otherParty(entries: AddressedEntry[], address: string, unit: string): string {
+function otherParty(
+  entries: AddressedEntry[],
+  address: string,
+  unit: string,
+  skip?: string,
+): string {
   const match = entries.find(
     (entry) =>
       entry.address !== address &&
+      entry.address !== skip &&
       entry.amount.some((asset) => asset.unit === unit),
   );
   return match?.address ?? "";
@@ -63,6 +69,7 @@ export async function readHistory(
   unit: string,
   limit: number,
   names: Map<string, string>,
+  feeAddress?: string,
 ): Promise<PaymentRow[]> {
   const cacheKey = `${address}:${unit}:${limit}`;
   const cached = cache.get(cacheKey);
@@ -80,10 +87,20 @@ export async function readHistory(
     const delta = after - before;
     if (delta === 0n) continue;
     const direction = delta < 0n ? "out" : "in";
+    // A swept fee leaves the vault in the same transaction as the payment.
+    // Reporting it as part of the merchant amount would overstate what the
+    // merchant was paid, so the row shows the settlement only.
+    const fee =
+      direction === "out" && feeAddress
+        ? quantityAt(utxos.outputs, feeAddress, unit)
+        : 0n;
+    const amount = (delta < 0n ? -delta : delta) - fee;
+    if (amount <= 0n) continue;
     const counterparty = otherParty(
       direction === "out" ? utxos.outputs : utxos.inputs,
       address,
       unit,
+      direction === "out" ? feeAddress : undefined,
     );
     rows.push({
       id: transaction.tx_hash,
@@ -91,7 +108,7 @@ export async function readHistory(
       direction,
       merchantName: names.get(counterparty) ?? null,
       counterparty,
-      amountUsdm: formatUsdm(delta < 0n ? -delta : delta),
+      amountUsdm: formatUsdm(amount),
       status: "settled",
       reason: null,
       txHash: transaction.tx_hash,

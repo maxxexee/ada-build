@@ -34,6 +34,10 @@ devnet, a block or two on preprod.
   and every refusal with the rule that stopped it.
 - **No custody handoff.** Funds sit in a script you control, not in a platform
   account.
+- **A fee that cannot be inflated.** The operator's settlement fee is a script
+  parameter, charged in basis points, accrued in the vault datum and swept only
+  when it reaches the threshold. It sits outside your caps, so it never eats the
+  budget you set, and an agent cannot change it.
 
 ## Why it is built this way
 
@@ -53,6 +57,18 @@ is worse than no button. Close is instant, final, and returns the funds.
 **Limits should not slip.** The daily window is anchored to fixed boundaries, so
 spending late in a period cannot push the reset forward and hand out a second
 budget.
+
+**The operator takes a fee the ledger can verify.** A hosted instance charges
+`GLASSWING_FEE_BPS` (default 25, or 0.25 percent) of each merchant payment. The
+rate, the collecting address and the sweep threshold are compiled into the vault
+script when it is created, so changing them later means a different vault
+address. The fee is not a per payment output: an output cannot hold less than
+min UTxO, and a 25 bps fee on a small payment would cost more in attached
+lovelace than it collects. It accrues in `acc_fee` and sweeps in one output once
+the accrued amount reaches `GLASSWING_SWEEP_MIN` (default 2 USDM). Accrual below
+the threshold is waived when the vault closes, and the sweep address is always
+on the recipient allowlist. A self-hosted instance sets no fee address and
+charges nothing.
 
 **Authority arrives in stages.** A vault is deployed in four transactions, in
 order: launch the settings script, mint the vault NFT, install the three
@@ -134,6 +150,13 @@ because it pays the fee. Deployment transactions: settings
 `98eb385902e38f0441a721cfd9f3a96f9c516d952f7bb51b74594aa451d0443d`, permissions
 `07eed2e9679a1c47f1eb65d3962a4bb489425449fccd65e37ef3a1498ea82e40`, deposit
 `99ef9b6f0aedd8f3063080b83c36333b9f43ddbf5e6e5c9cd1fcdb28b8ed8959`.
+
+This deployment predates the settlement fee, so its policy script has the older
+seven parameter list. The current build can read it and the dashboard shows it
+read only, but it cannot build a spend or a close for it: the fee is part of the
+script parameters and changing them changes the vault address. Run the deploy
+again with a funded phrase to get a fee aware vault, then replace this table with
+the values `deployments/preprod.json` reports.
 
 Deploy again with a funded phrase:
 
@@ -246,22 +269,28 @@ transaction unless every condition holds:
   No open ended ranges, no ranges that straddle a reset.
 - The period is the next multiple of `interval` strictly after the lower bound,
   so windows are fixed buckets in POSIX milliseconds. They never drift.
-- Outflow of the counted asset is non negative and within `per_payment_max`.
-- Cumulative outflow for the period is within `period_max`, and the new
+- The merchant payment, meaning the outflow minus the fee output, is non
+  negative and within `per_payment_max`.
+- Cumulative payment for the period is within `period_max`, and the new
   accumulator written into the wallet datum equals exactly the previous value
-  plus this spend, or this spend alone after a rollover.
+  plus this payment, or this payment alone after a rollover.
 - The period only moves forward, and the recorded period is not in the past.
+- The settlement fee for the payment is added to `acc_fee`, and the fee output
+  is either absent or exactly the whole accrued total. A partial sweep, an early
+  sweep, or a missing sweep at the threshold all fail.
 
 State lives in the wallet datum under this script's hash as
-`SpendingPeriodState { period, acc_spend }`, the same shape ContractsLibrary uses
-for its lovelace period limit. The policy counts one asset and ignores the rest
+`SpendingPeriodState { period, acc_spend, acc_fee }`, the same shape ContractsLibrary
+uses for its lovelace period limit. The policy counts one asset and ignores the rest
 on purpose, then composes with two stock spenders: `full_recipient_allow_list`
 bounds who can be paid, `fee_cap` bounds the transaction fee. Small scripts that
 each do one thing, all of them enforced at once.
 
 Outflow is measured across only the NFT bearing inputs and outputs at the wallet
 credential, so dust sent to the address without the token cannot be counted as
-income to reset a budget.
+income to reset a budget. The fee paid to the collecting address is subtracted
+from that outflow before the caps are applied, and the collecting address may not
+be the vault itself.
 
 ### Why we do not use a stock x402 facilitator
 
@@ -322,18 +351,21 @@ is a reference merchant with CORS, so a browser can complete the 402 loop.
 
 - `npm run bridge:devnet`: the four creation transactions are built unsigned,
   signed by a wallet that is not the server, and confirmed; a separate agent key
-  pays 1.5 USDM; a 4.0 USDM payment and an unlisted payee are both refused while
-  the transaction is built; close burns the NFT and the vault is gone.
+  pays 1.5 USDM and the 25 bps fee; a 4.0 USDM payment and an unlisted payee are
+  both refused while the transaction is built; the agent key cannot close; close
+  burns the NFT and the vault is gone.
 - `npm run e2e:api`: the same flow over HTTP, including a real x402 purchase
-  through a merchant, activity read from chain, and revoke returning a frozen
-  vault with zero balance.
+  through a merchant, the fee charged and swept in the payment transaction,
+  activity read from chain with the swept fee kept out of the merchant amount,
+  and revoke returning a frozen vault with zero balance.
 - `npm run e2e:x402` exercises the raw 402, sign, submit, serve loop without the
   API in front of it.
 - `npm run deploy:preprod`: the settings NFT, the vault NFT, the three spender
   permissions and a 20 tUSDM deposit are all confirmed on preprod; the vault
   reads back with 20 tUSDM and three spenders.
-- The on chain build is unchanged from the version that passed `just build` with
-  7 validators and no Aiken warnings.
+- `just build` compiles 7 validators with no Aiken warnings, and `just test`
+  runs 32 inline Aiken checks, including the fee accrual, sweep and refusal
+  cases.
 
 Rejections are script evaluation failures, not broadcast failures. Nothing is
 broadcast and then refused: the policy is asked while the transaction is built,

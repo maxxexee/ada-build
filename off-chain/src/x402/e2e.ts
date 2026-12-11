@@ -36,6 +36,9 @@ async function main(): Promise<void> {
     intervalMs: DAY_MS,
     allowlist: [ctx.address],
     feeCapLovelace: 10_000_000,
+    feeBps: 25,
+    sweepMin: 2_000_000n,
+    feeAddress: ctx.address,
   };
   let vault: Vault = await deployVault(ctx, config, 20_000_000n);
 

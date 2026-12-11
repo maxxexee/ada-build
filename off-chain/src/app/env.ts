@@ -23,7 +23,15 @@ export type AppEnv = {
   asset: { policy: string; nameHex: string; unit: string; label: string };
   explorerBase: string | null;
   port: number;
+  /**
+   * Settlement fee applied to vaults this instance creates. `address` is null
+   * when the fee is switched off, which keeps a self-hosted instance free.
+   */
+  fee: { address: string | null; bps: number; sweepMin: bigint };
 };
+
+const DEFAULT_FEE_BPS = 25;
+const DEFAULT_SWEEP_MIN_USDM = "2";
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 const EXPLORERS = {
@@ -107,6 +115,7 @@ export function loadAppEnv(): AppEnv {
     throw new Error(`Missing configuration: ${missing.join(", ")}`);
   }
 
+  const fee = readFee(displayNetwork);
   const port = Number(process.env.PORT ?? 4000);
   return {
     network: displayNetwork,
@@ -122,5 +131,41 @@ export function loadAppEnv(): AppEnv {
     },
     explorerBase: displayNetwork === "devnet" ? null : EXPLORERS[displayNetwork],
     port: Number.isSafeInteger(port) && port > 0 ? port : 4000,
+    fee,
   };
+}
+
+/**
+ * The settlement fee is opt-in: no address means no fee, so a self-hosted
+ * instance charges nothing. A rate without an address is a configuration error
+ * rather than a silent zero.
+ */
+export function readFee(network: AppEnv["network"]): AppEnv["fee"] {
+  const address = (process.env.GLASSWING_FEE_ADDRESS ?? "").trim() || null;
+  const bpsRaw = (process.env.GLASSWING_FEE_BPS ?? "").trim();
+  const bps = bpsRaw === "" ? (address ? DEFAULT_FEE_BPS : 0) : Number(bpsRaw);
+  if (!Number.isInteger(bps) || bps < 0 || bps > 10_000) {
+    throw new Error("GLASSWING_FEE_BPS must be an integer from 0 to 10000");
+  }
+  if (bps > 0 && address === null) {
+    throw new Error("GLASSWING_FEE_BPS requires GLASSWING_FEE_ADDRESS");
+  }
+  if (address !== null) {
+    const testnet = network !== "mainnet";
+    if (testnet !== address.startsWith("addr_test1")) {
+      throw new Error(
+        `GLASSWING_FEE_ADDRESS must be a ${testnet ? "testnet" : "mainnet"} address`,
+      );
+    }
+  }
+  const sweepRaw = (process.env.GLASSWING_SWEEP_MIN ?? DEFAULT_SWEEP_MIN_USDM).trim();
+  if (!/^\d+(\.\d{1,6})?$/.test(sweepRaw)) {
+    throw new Error("GLASSWING_SWEEP_MIN must be a decimal USDM amount");
+  }
+  const [whole, fraction = ""] = sweepRaw.split(".");
+  const sweepMin = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, "0"));
+  if (bps > 0 && sweepMin <= 0n) {
+    throw new Error("GLASSWING_SWEEP_MIN must be positive when a fee is charged");
+  }
+  return { address, bps, sweepMin };
 }

@@ -174,7 +174,11 @@ async function deployVault(
   state = await readVaultChain(ctx.provider, scripts.address, assetUnit);
   assert.ok(state, "vault unreadable after permissions");
   assert.equal(state.spenders.length, 3, "expected three spenders");
-  assert.deepEqual(state.period, { period: 0, accSpend: 0 }, "period should start at zero");
+  assert.deepEqual(
+    state.period,
+    { period: 0, accSpend: 0, accFee: 0 },
+    "period should start at zero",
+  );
 
   const funded = await fundVault(ctx, chain, draft, scripts, state, assetUnit);
   return { draft, scripts, ...funded };
@@ -328,6 +332,9 @@ async function main(): Promise<void> {
       intervalMs: DAY_MS,
       allowlist: [merchantAddress],
       feeCapLovelace: 10_000_000,
+      feeBps: 25,
+      sweepMin: 2_000_000n,
+      feeAddress: ctx.address,
     },
     depositUsdm: DEPOSIT_USDM,
   };

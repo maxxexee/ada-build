@@ -112,8 +112,9 @@ export function RevokePanel({ view, asset, onSettled }: RevokePanelProps) {
       <section className="card" id="close">
         <h2 className="card-title">Close vault</h2>
         <p className="card-sub">
-          This instance did not create the vault, so it cannot build the close
-          transaction.
+          This instance cannot derive the vault's policy parameters, because it
+          did not create the vault or created it before the settlement fee, so it
+          cannot build the close transaction.
         </p>
       </section>
     );

@@ -27,6 +27,9 @@ const CONFIG: PolicyConfig = {
   intervalMs: 86_400_000,
   allowlist: ["addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h"],
   feeCapLovelace: 10_000_000,
+  feeBps: 25,
+  sweepMin: 2_000_000n,
+  feeAddress: "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h",
 };
 
 function derive(overrides: Partial<Parameters<typeof deriveVault>[0]> = {}) {
