@@ -1,0 +1,315 @@
+import type { Express, Request, Response } from "express";
+
+import { buildClose, buildSpend, scriptsFor } from "../glasswing/build.js";
+import {
+  nftUnitFor,
+  readSettingsUtxo,
+  readVaultChain,
+  type VaultChainState,
+} from "../glasswing/read.js";
+import { toMeshUnit } from "../x402/wire.js";
+import type { AppChain } from "./chain.js";
+import { formatUsdm, toVaultDraft } from "./drafts.js";
+import type { AppEnv } from "./env.js";
+import { readHistory } from "./history.js";
+import { HttpError, route } from "./http.js";
+import { findVault, listVaults } from "./store.js";
+
+/**
+ * Reading a vault, its activity, and the two authority operations. Reads come
+ * from the chain for any address; spending and closing need the policy
+ * parameters, which only exist for vaults this instance created.
+ */
+
+const DEFAULT_HISTORY_LIMIT = 20;
+const MAX_HISTORY_LIMIT = 100;
+
+type Stored = NonNullable<ReturnType<typeof findVault>>;
+type Period = VaultChainState["period"];
+
+function addressOf(request: Request): string {
+  return String(request.params.address ?? "");
+}
+
+function assetUnitOf(stored: Stored | null, env: AppEnv): string {
+  return stored ? stored.draft.assetPolicy + stored.draft.assetName : env.asset.unit;
+}
+
+function x402Network(env: AppEnv): string {
+  return `cardano:${env.network}`;
+}
+
+function currentWindow(
+  intervalMs: number,
+  period: Period,
+): { windowEnd: number; spent: bigint } {
+  const windowEnd = (Math.floor(Date.now() / intervalMs) + 1) * intervalMs;
+  const spent = period && period.period === windowEnd ? BigInt(period.accSpend) : 0n;
+  return { windowEnd, spent };
+}
+
+async function readState(
+  chain: AppChain,
+  address: string,
+  unit: string,
+): Promise<VaultChainState | null> {
+  try {
+    return await readVaultChain(chain.provider, address, unit);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message === "not_script_address") return null;
+    throw new HttpError(502, "chain_unavailable", message);
+  }
+}
+
+function requireStored(address: string): Stored {
+  const stored = findVault(address);
+  if (!stored) {
+    throw new HttpError(
+      404,
+      "vault_not_found",
+      "This instance did not create this vault, so it cannot spend or close it",
+    );
+  }
+  return stored;
+}
+
+function policyView(stored: Stored | null): object | null {
+  if (!stored) return null;
+  return {
+    perPaymentUsdm: formatUsdm(BigInt(stored.draft.perPaymentMax)),
+    dailyUsdm: formatUsdm(BigInt(stored.draft.periodMax)),
+    windowHours: stored.draft.intervalMs / 3_600_000,
+    allowlist: stored.draft.allowlistNames.map((entry) => ({
+      name: entry.name ?? "",
+      address: entry.address,
+    })),
+  };
+}
+
+function spendView(stored: Stored | null, state: VaultChainState | null): object | null {
+  if (!stored || !state) return null;
+  const interval = stored.draft.intervalMs;
+  const { windowEnd, spent } = currentWindow(interval, state.period);
+  const daily = BigInt(stored.draft.periodMax);
+  return {
+    windowStart: new Date(windowEnd - interval).toISOString(),
+    windowEnd: new Date(windowEnd).toISOString(),
+    spentUsdm: formatUsdm(spent),
+    remainingUsdm: formatUsdm(daily > spent ? daily - spent : 0n),
+  };
+}
+
+function nftUnitOf(address: string, stored: Stored | null): string {
+  if (stored) return stored.nftUnit;
+  try {
+    return nftUnitFor(address);
+  } catch {
+    return "";
+  }
+}
+
+function vaultView(
+  address: string,
+  env: AppEnv,
+  stored: Stored | null,
+  state: VaultChainState | null,
+): object {
+  const active = state !== null;
+  return {
+    address,
+    network: env.network,
+    status: active ? "active" : "frozen",
+    nftUnit: nftUnitOf(address, stored),
+    explorerUrl: env.explorerBase ? `${env.explorerBase}/address/${address}` : null,
+    admin: stored ? { keyHash: stored.draft.adminKeyHash } : null,
+    agent: stored ? { keyHash: stored.draft.agentKeyHash } : null,
+    policy: policyView(stored),
+    balance: {
+      usdm: formatUsdm(active ? state.asset : 0n),
+      ada: formatUsdm(active ? state.lovelace : 0n),
+    },
+    spend: spendView(stored, state),
+    capabilities: {
+      spend: Boolean(stored && active),
+      revoke: Boolean(stored && active),
+      configure: false,
+    },
+  };
+}
+
+function requirementOf(
+  raw: unknown,
+  env: AppEnv,
+): { asset: string; amount: bigint; payTo: string } {
+  if (raw === null || typeof raw !== "object") {
+    throw new HttpError(400, "invalid_request", "requirement is required");
+  }
+  const { asset, amount, payTo, network } = raw as Record<string, unknown>;
+  if (typeof asset !== "string" || typeof payTo !== "string") {
+    throw new HttpError(400, "invalid_request", "requirement needs asset and payTo");
+  }
+  if (typeof amount !== "string" || !/^\d+$/.test(amount) || BigInt(amount) <= 0n) {
+    throw new HttpError(400, "invalid_request", "requirement.amount must be atomic units");
+  }
+  if (network !== x402Network(env)) {
+    throw new HttpError(400, "invalid_request", `requirement is not for ${x402Network(env)}`);
+  }
+  return { asset, amount: BigInt(amount), payTo };
+}
+
+async function handleVault(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const address = addressOf(request);
+  const stored = findVault(address);
+  const state = await readState(chain, address, assetUnitOf(stored, env));
+  if (!state && !stored) {
+    throw new HttpError(404, "vault_not_found", "No vault NFT at this address");
+  }
+  response.json(vaultView(address, env, stored, state));
+}
+
+async function handlePayments(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+): Promise<void> {
+  const address = addressOf(request);
+  const stored = findVault(address);
+  const limit = Math.min(
+    Math.max(Number(request.query.limit ?? DEFAULT_HISTORY_LIMIT), 1),
+    MAX_HISTORY_LIMIT,
+  );
+  const names = new Map<string, string>();
+  for (const entry of stored?.draft.allowlistNames ?? []) {
+    if (entry.name) names.set(entry.address, entry.name);
+  }
+  const rows = await readHistory(env, address, assetUnitOf(stored, env), limit, names);
+  response.json({ payments: rows });
+}
+
+async function handleSpend(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const address = addressOf(request);
+  const stored = requireStored(address);
+  const draft = toVaultDraft(stored.draft, env);
+  const requirement = requirementOf(request.body?.requirement, env);
+  const unit = draft.config.assetPolicy + draft.config.assetName;
+
+  if (toMeshUnit(requirement.asset) !== unit) {
+    throw new HttpError(422, "asset_not_supported", `The vault only spends ${env.asset.label}`);
+  }
+  if (!new Set([...draft.config.allowlist, draft.agentAddress]).has(requirement.payTo)) {
+    throw new HttpError(422, "merchant_not_allowed", "The payee is not on the vault allowlist");
+  }
+  if (requirement.amount > draft.config.perPaymentMax) {
+    throw new HttpError(
+      422,
+      "per_payment_cap",
+      `The payment exceeds the per payment cap of ${formatUsdm(draft.config.perPaymentMax)}`,
+    );
+  }
+
+  const state = await readState(chain, address, unit);
+  if (!state) {
+    throw new HttpError(409, "vault_frozen", "The vault has been closed");
+  }
+  const { spent } = currentWindow(draft.config.intervalMs, state.period);
+  const daily = draft.config.periodMax;
+  const remaining = daily > spent ? daily - spent : 0n;
+  if (requirement.amount > remaining) {
+    throw new HttpError(422, "daily_cap", `Only ${formatUsdm(remaining)} remains in this window`);
+  }
+  if (state.asset < requirement.amount) {
+    throw new HttpError(422, "insufficient_balance", "The vault does not hold enough for this payment");
+  }
+
+  const scripts = scriptsFor(draft);
+  const settings = await readSettingsUtxo(
+    chain.provider,
+    scripts.settingsAddress,
+    scripts.settingsUnit,
+  );
+  if (!settings) {
+    throw new HttpError(502, "chain_unavailable", "The vault settings UTxO could not be read");
+  }
+
+  let result;
+  try {
+    result = await buildSpend(chain, draft, state, settings, {
+      payTo: requirement.payTo,
+      amount: requirement.amount,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("period boundary")) {
+      throw new HttpError(409, "retry_later", "Too close to a window boundary");
+    }
+    throw new HttpError(422, "policy_rejected", message.slice(0, 200));
+  }
+
+  response.json({
+    tx: { cbor: result.cbor, hash: result.txHash },
+    nonce: result.nonce,
+    payment: {
+      amountUsdm: formatUsdm(requirement.amount),
+      asset: `${draft.config.assetPolicy}.${draft.config.assetName}`,
+      payTo: requirement.payTo,
+    },
+    policy: {
+      perPaymentUsdm: formatUsdm(draft.config.perPaymentMax),
+      remainingTodayUsdm: formatUsdm(remaining - requirement.amount),
+    },
+  });
+}
+
+async function handleRevoke(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const address = addressOf(request);
+  const stored = requireStored(address);
+  const requestedAdmin = request.body?.adminAddress;
+  if (typeof requestedAdmin === "string" && requestedAdmin !== stored.draft.adminAddress) {
+    throw new HttpError(409, "not_admin", "The connected wallet is not the vault admin");
+  }
+  const draft = toVaultDraft(stored.draft, env);
+  const state = await readState(
+    chain,
+    address,
+    draft.config.assetPolicy + draft.config.assetName,
+  );
+  if (!state) {
+    throw new HttpError(409, "vault_frozen", "The vault has already been closed");
+  }
+  const tx = await buildClose(chain, draft, state.utxo);
+  response.json({ tx: { cbor: tx.cbor, hash: tx.txHash } });
+}
+
+function handleList(_request: Request, response: Response): void {
+  response.json({
+    vaults: listVaults().map((vault) => ({
+      address: vault.address,
+      createdAt: vault.createdAt,
+      adminAddress: vault.draft.adminAddress,
+    })),
+  });
+}
+
+export function registerVaultRoutes(app: Express, env: AppEnv, chain: AppChain): void {
+  app.get("/api/vaults", handleList);
+  app.get("/api/vaults/:address", route((q, s) => handleVault(q, s, env, chain)));
+  app.get("/api/vaults/:address/payments", route((q, s) => handlePayments(q, s, env)));
+  app.post("/api/vaults/:address/spend", route((q, s) => handleSpend(q, s, env, chain)));
+  app.post("/api/vaults/:address/revoke", route((q, s) => handleRevoke(q, s, env, chain)));
+}

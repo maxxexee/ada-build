@@ -1,0 +1,29 @@
+{
+  "network": "preprod",
+  "deployedAt": "2026-12-11T08:52:13.392Z",
+  "adminAddress": "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h",
+  "agentAddress": "addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt",
+  "vaultAddress": "addr_test1wrq38dyx96vvyfveqz974zyeqxap4296ca2gnq0r5y0syxgmugpfu",
+  "vaultExplorer": "https://preprod.cardanoscan.io/address/addr_test1wrq38dyx96vvyfveqz974zyeqxap4296ca2gnq0r5y0syxgmugpfu",
+  "settingsAddress": "addr_test1wz4ramx7wx47pzm4g6pl9adfgjk30mawjje4ytthfe6eyyg7talg2",
+  "settingsPolicy": "aa3eecde71abe08b754683f2f5a944ad17efae94b3522d774e759211",
+  "vaultNftPolicy": "c113b4862e98c22599008bea889901ba1aa8bac7548981e3a11f0219",
+  "vaultNftName": "474c41535357494e47",
+  "policyScript": "4f48e9d1b8bd04b2d0d150c6d1124d8f3543c1b67e458ec926d18126",
+  "allowlistScript": "bbf79ae236264f9c3626bd4222058a51419f6145ebcded5b69b149ae",
+  "feeCapScript": "b88372c92fc3e65e226338c4c726bb57063f17e50220dc1c630b27d4",
+  "usdm": {
+    "policy": "e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9",
+    "name": "0014df10745553444d",
+    "unit": "e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c90014df10745553444d"
+  },
+  "caps": {
+    "perPayment": "2.000000",
+    "daily": "10.000000",
+    "windowHours": 24,
+    "allowlist": [
+      "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h"
+    ]
+  },
+  "funded": true
+}

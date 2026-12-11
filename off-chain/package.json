@@ -31,7 +31,11 @@
     "test": "vitest run --passWithNoTests",
     "control": "npm run bundle-blueprint && NODE_OPTIONS=--max-http-header-size=131072 tsx src/control/start.ts",
     "e2e:devnet": "tsx src/glasswing/devnet.ts",
-    "e2e:x402": "NODE_OPTIONS=--max-http-header-size=131072 tsx src/x402/e2e.ts"
+    "e2e:x402": "NODE_OPTIONS=--max-http-header-size=131072 tsx src/x402/e2e.ts",
+    "bridge:devnet": "NODE_OPTIONS=--max-http-header-size=131072 tsx src/glasswing/selfserve.ts",
+    "e2e:api": "NODE_OPTIONS=--max-http-header-size=131072 tsx src/app/e2e.ts",
+    "dev:asset": "NODE_OPTIONS=--max-http-header-size=131072 tsx src/app/dev-asset.ts",
+    "deploy:preprod": "NODE_OPTIONS=--max-http-header-size=131072 tsx src/app/deploy-preprod.ts"
   },
   "dependencies": {
     "@contracts-library/meshjs": "^0.2.0",

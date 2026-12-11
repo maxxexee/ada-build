@@ -1,0 +1,126 @@
+import { existsSync } from "node:fs";
+
+import { config as loadDotenv } from "dotenv";
+
+/**
+ * Configuration for the self-serve API. Unlike the demo runtime this needs no
+ * mnemonic: the server builds unsigned transactions and never signs. The chain
+ * is reached through a local devnet (INDEXER_URL) or a hosted Blockfrost
+ * project (BLOCKFROST_API_KEY), which is the provider key a reviewer supplies.
+ */
+
+export type AppProvider =
+  | { kind: "custom"; url: string }
+  | { kind: "hosted"; projectId: string };
+
+export type AppEnv = {
+  network: "devnet" | "preview" | "preprod" | "mainnet";
+  networkId: 0 | 1;
+  provider: AppProvider;
+  /** Blockfrost-compatible REST base, used for history reads. */
+  restUrl: string;
+  restHeaders: Record<string, string>;
+  asset: { policy: string; nameHex: string; unit: string; label: string };
+  explorerBase: string | null;
+  port: number;
+};
+
+const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
+const EXPLORERS = {
+  preview: "https://preview.cardanoscan.io",
+  preprod: "https://preprod.cardanoscan.io",
+  mainnet: "https://cardanoscan.io",
+} as const;
+
+type PublicNetwork = keyof typeof NETWORK_IDS;
+
+function envFiles(): string[] {
+  return ["../.env", ".env.local", ".env"];
+}
+
+function readEnv(): void {
+  for (const path of envFiles()) {
+    if (existsSync(path)) loadDotenv({ path, override: false });
+  }
+}
+
+function required(name: string, missing: string[]): string {
+  const value = (process.env[name] ?? "").trim();
+  if (!value) missing.push(name);
+  return value;
+}
+
+function demeterUrl(network: PublicNetwork, apiKey: string): string {
+  return `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
+}
+
+export function loadAppEnv(): AppEnv {
+  readEnv();
+
+  const networkRaw = (process.env.CARDANO_NETWORK ?? "preprod").trim();
+  if (!(networkRaw in NETWORK_IDS)) {
+    throw new Error(
+      "CARDANO_NETWORK must be one of preview, preprod, mainnet (or set INDEXER_URL for a devnet)",
+    );
+  }
+  const network = networkRaw as PublicNetwork;
+
+  const missing: string[] = [];
+  const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
+  const blockfrostKey = (process.env.BLOCKFROST_API_KEY ?? "").trim();
+  const demeterKey = (process.env.DEMETER_API_KEY ?? "").trim();
+
+  let provider: AppProvider;
+  let restUrl: string;
+  let restHeaders: Record<string, string> = {};
+  let displayNetwork: AppEnv["network"];
+
+  if (indexerUrl) {
+    provider = { kind: "custom", url: indexerUrl };
+    restUrl = indexerUrl.replace(/\/+$/, "");
+    displayNetwork = "devnet";
+  } else if (blockfrostKey) {
+    provider = { kind: "hosted", projectId: blockfrostKey };
+    restUrl = `https://cardano-${network}.blockfrost.io/api/v0`;
+    restHeaders = { project_id: blockfrostKey };
+    displayNetwork = network;
+  } else if (demeterKey) {
+    restUrl = demeterUrl(network, demeterKey);
+    provider = { kind: "custom", url: restUrl };
+    displayNetwork = network;
+  } else {
+    missing.push("BLOCKFROST_API_KEY (or DEMETER_API_KEY, or INDEXER_URL for a devnet)");
+    provider = { kind: "custom", url: "" };
+    restUrl = "";
+    displayNetwork = network;
+  }
+
+  const policy = required("USDM_POLICY_ID", missing);
+  const nameHex = required("USDM_ASSET_NAME", missing);
+  if (policy && !/^[0-9a-f]{56}$/.test(policy)) {
+    throw new Error("USDM_POLICY_ID must be 56 lowercase hex characters");
+  }
+  if (nameHex && (!/^[0-9a-f]*$/.test(nameHex) || nameHex.length % 2 !== 0)) {
+    throw new Error("USDM_ASSET_NAME must be an even-length hex string");
+  }
+  if (missing.length > 0) {
+    throw new Error(`Missing configuration: ${missing.join(", ")}`);
+  }
+
+  const port = Number(process.env.PORT ?? 4000);
+  return {
+    network: displayNetwork,
+    networkId: displayNetwork === "mainnet" ? 1 : 0,
+    provider,
+    restUrl,
+    restHeaders,
+    asset: {
+      policy,
+      nameHex,
+      unit: policy + nameHex,
+      label: (process.env.USDM_LABEL ?? "USDM").trim() || "USDM",
+    },
+    explorerBase: displayNetwork === "devnet" ? null : EXPLORERS[displayNetwork],
+    port: Number.isSafeInteger(port) && port > 0 ? port : 4000,
+  };
+}

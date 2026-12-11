@@ -1,0 +1,286 @@
+import { resolveTxHash, type UTxO } from "@meshsdk/core";
+import type { Express, Request, Response } from "express";
+
+import {
+  buildFund,
+  buildPermissions,
+  buildSettings,
+  buildWalletMint,
+  scriptsFor,
+  type UnsignedTx,
+} from "../glasswing/build.js";
+import { readSettingsUtxo, readVaultChain } from "../glasswing/read.js";
+import type { OutRef } from "../glasswing/protocol.js";
+import type { AppChain } from "./chain.js";
+import {
+  buildDraft,
+  decodeDraft,
+  encodeDraft,
+  toVaultDraft,
+  type DraftJson,
+} from "./drafts.js";
+import type { AppEnv } from "./env.js";
+import { HttpError, route } from "./http.js";
+import { upsertVault } from "./store.js";
+
+/**
+ * The create wizard: draft, four unsigned transactions, one submit endpoint.
+ * Every step resolves its inputs from the chain, so the client only carries the
+ * draft and cannot make the server build against a state it chose.
+ */
+
+const SETTLEMENT_TIMEOUT_MS = 90_000;
+const POLL_MS = 2_000;
+const MIN_SEED_LOVELACE = 5_000_000n;
+
+type TxView = {
+  cbor: string;
+  hash: string;
+  purpose: string;
+  summary: string;
+};
+
+function view(tx: UnsignedTx, purpose: string, summary: string): TxView {
+  return { cbor: tx.cbor, hash: tx.txHash, purpose, summary };
+}
+
+function outrefOf(utxo: UTxO): OutRef {
+  return { txHash: utxo.input.txHash, outputIndex: utxo.input.outputIndex };
+}
+
+function keyOf(ref: OutRef): string {
+  return `${ref.txHash}#${ref.outputIndex}`;
+}
+
+function lovelaceOf(utxo: UTxO): bigint {
+  const entry = utxo.output.amount.find((asset) => asset.unit === "lovelace");
+  return BigInt(entry?.quantity ?? "0");
+}
+
+function unitOf(draft: { config: { assetPolicy: string; assetName: string } }): string {
+  return draft.config.assetPolicy + draft.config.assetName;
+}
+
+async function unspentAda(
+  chain: AppChain,
+  address: string,
+  ref: OutRef,
+): Promise<UTxO | null> {
+  const utxos = await chain.provider.fetchAddressUTxOs(address);
+  return (
+    utxos.find(
+      (utxo) =>
+        utxo.input.txHash === ref.txHash &&
+        utxo.input.outputIndex === ref.outputIndex,
+    ) ?? null
+  );
+}
+
+/** The wallet seed can be consumed as a fee input by the settings step. */
+async function freshAdaSeed(
+  chain: AppChain,
+  address: string,
+  exclude: Set<string>,
+): Promise<UTxO | null> {
+  const utxos = await chain.provider.fetchAddressUTxOs(address);
+  return (
+    utxos
+      .filter(
+        (utxo) =>
+          !exclude.has(`${utxo.input.txHash}#${utxo.input.outputIndex}`) &&
+          utxo.output.amount.every((asset) => asset.unit === "lovelace") &&
+          lovelaceOf(utxo) >= MIN_SEED_LOVELACE,
+      )
+      .sort((a, b) => (lovelaceOf(a) < lovelaceOf(b) ? -1 : 1))[0] ?? null
+  );
+}
+
+async function confirmTx(
+  chain: AppChain,
+  txHash: string,
+  address: string | null,
+): Promise<boolean> {
+  const deadline = Date.now() + SETTLEMENT_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (address) {
+      const utxos = await chain.provider.fetchAddressUTxOs(address);
+      if (utxos.some((utxo) => utxo.input.txHash === txHash)) return true;
+    }
+    try {
+      if (await chain.provider.fetchTxInfo(txHash)) return true;
+    } catch {
+      // Not indexed yet; keep polling.
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+  return false;
+}
+
+async function handleDraft(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const input = (request.body ?? {}) as Record<string, unknown>;
+  const adminAddress = input.adminAddress;
+  if (typeof adminAddress !== "string") {
+    throw new HttpError(400, "invalid_request", "adminAddress is required");
+  }
+  const utxos = await chain.provider.fetchAddressUTxOs(adminAddress);
+  response.json({ draft: encodeDraft(buildDraft(input, env, utxos)) });
+}
+
+async function handleSettings(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const json = decodeDraft(request.body?.draft);
+  const draft = toVaultDraft(json, env);
+  const seed = await unspentAda(chain, draft.adminAddress, json.seeds.settings);
+  if (!seed) {
+    throw new HttpError(409, "stale_draft", "The seed UTxO has been spent; request a new draft");
+  }
+  const tx = await buildSettings(chain, draft, seed);
+  response.json({
+    draft: encodeDraft(json),
+    tx: view(tx, "settings", "Launch the settings script"),
+  });
+}
+
+async function handleWallet(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  let json: DraftJson = decodeDraft(request.body?.draft);
+  let draft = toVaultDraft(json, env);
+  const scripts = scriptsFor(draft);
+  const settings = await readSettingsUtxo(
+    chain.provider,
+    scripts.settingsAddress,
+    scripts.settingsUnit,
+  );
+  if (!settings) {
+    throw new HttpError(409, "previous_step_unconfirmed", "The settings script is not on chain yet");
+  }
+
+  let seed = await unspentAda(chain, draft.adminAddress, json.seeds.wallet);
+  if (!seed) {
+    const replacement = await freshAdaSeed(
+      chain,
+      draft.adminAddress,
+      new Set([keyOf(json.seeds.settings)]),
+    );
+    if (!replacement) {
+      throw new HttpError(
+        400,
+        "invalid_request",
+        "The wallet seed was spent and no replacement ADA UTxO is available",
+      );
+    }
+    seed = replacement;
+    json = { ...json, seeds: { ...json.seeds, wallet: outrefOf(seed) } };
+    draft = toVaultDraft(json, env);
+  }
+
+  const finalScripts = scriptsFor(draft);
+  const tx = await buildWalletMint(chain, draft, seed);
+  upsertVault({
+    address: finalScripts.address,
+    nftUnit: finalScripts.nftUnit,
+    draft: json,
+    createdAt: new Date().toISOString(),
+  });
+  response.json({
+    draft: encodeDraft(json),
+    tx: view(tx, "wallet", "Mint the vault NFT"),
+    address: finalScripts.address,
+  });
+}
+
+async function handlePermissions(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const json = decodeDraft(request.body?.draft);
+  const draft = toVaultDraft(json, env);
+  const scripts = scriptsFor(draft);
+  const state = await readVaultChain(chain.provider, scripts.address, unitOf(draft));
+  if (!state) {
+    throw new HttpError(409, "previous_step_unconfirmed", "The vault NFT is not on chain yet");
+  }
+  const tx = await buildPermissions(chain, draft, state.utxo);
+  response.json({
+    draft: encodeDraft(json),
+    tx: view(tx, "permissions", "Install the three spenders"),
+  });
+}
+
+async function handleFund(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const json = decodeDraft(request.body?.draft);
+  const draft = toVaultDraft(json, env);
+  const scripts = scriptsFor(draft);
+  const state = await readVaultChain(chain.provider, scripts.address, unitOf(draft));
+  if (!state) {
+    throw new HttpError(409, "previous_step_unconfirmed", "The vault is not on chain yet");
+  }
+  const tx = await buildFund(chain, draft, state.utxo, state.period);
+  response.json({
+    draft: encodeDraft(json),
+    tx: view(tx, "fund", "Deposit ADA and USDM into the vault"),
+  });
+}
+
+async function handleSubmit(
+  request: Request,
+  response: Response,
+  chain: AppChain,
+): Promise<void> {
+  const body = (request.body ?? {}) as Record<string, unknown>;
+  const cbor = body.cbor;
+  if (typeof cbor !== "string" || !/^[0-9a-f]+$/i.test(cbor)) {
+    throw new HttpError(400, "invalid_request", "cbor must be transaction hex");
+  }
+  let address: string | null = null;
+  if (body.address !== undefined) {
+    if (typeof body.address !== "string" || !body.address.startsWith("addr_test1")) {
+      throw new HttpError(400, "invalid_request", "address must be a testnet address");
+    }
+    address = body.address;
+  }
+  const txHash = resolveTxHash(cbor);
+  try {
+    await chain.provider.submitTx(cbor);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new HttpError(502, "chain_rejected", message.slice(0, 300));
+  }
+  if (!(await confirmTx(chain, txHash, address))) {
+    throw new HttpError(
+      504,
+      "settlement_timeout",
+      `Broadcast ${txHash} but no inclusion within 90 seconds`,
+    );
+  }
+  response.json({ txHash, confirmed: true });
+}
+
+export function registerCreateRoutes(app: Express, env: AppEnv, chain: AppChain): void {
+  app.post("/api/vaults/draft", route((q, s) => handleDraft(q, s, env, chain)));
+  app.post("/api/vaults/create/settings", route((q, s) => handleSettings(q, s, env, chain)));
+  app.post("/api/vaults/create/wallet", route((q, s) => handleWallet(q, s, env, chain)));
+  app.post("/api/vaults/create/permissions", route((q, s) => handlePermissions(q, s, env, chain)));
+  app.post("/api/vaults/create/fund", route((q, s) => handleFund(q, s, env, chain)));
+  app.post("/api/tx/submit", route((q, s) => handleSubmit(q, s, chain)));
+}

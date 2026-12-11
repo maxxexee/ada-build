@@ -1,156 +1,371 @@
 # Control API contract
 
-The frontend depends on this file only. Base URL `http://localhost:4000`.
-CORS open on localhost. No auth in the demo build.
+Base URL `http://127.0.0.1:4000`. All calls are JSON.
 
-All amounts in this API are decimal strings in human units with 6 decimals
-(`"2.000000"`). The chain uses base units; conversion happens server-side.
+This is v2. It replaces the single-vault demo contract; the v1 screens do not
+apply.
 
-## Types
+## What changed from v1
+
+- There is no single demo vault. A user creates a vault with their own wallet as
+  admin, on preprod.
+- The server never holds a key that can move money. It builds unsigned
+  transactions, the browser signs them, the server broadcasts them.
+- Every vault is addressed in the URL. The UI opens a vault by address.
+- `/api/demo/*` is gone. Agent spending is a two step build and sign, because the
+  agent key lives in the browser.
+- Amounts are decimal strings in human units with 6 decimals (`"2.000000"`).
+  Atomic units are used only where x402 defines them.
+
+## Actors
+
+| Actor | Key | Can |
+| --- | --- | --- |
+| Admin | the user's wallet (Lace, Eternl, etc.) | create the vault, fund it, close it |
+| Agent | a key generated in the browser, phrase shown once | pay merchants, only within policy |
+| Merchant | any x402 endpoint | receive payments, serve resources |
+
+The admin key is the wallet's admin and can only close. The agent key is the
+wallet's single member, so it can spend, but only through the three spender
+scripts in the vault datum. A compromised agent key cannot withdraw, raise
+limits, add spenders, or close.
+
+The agent's own address is always allowed as a recipient. The allowlist script
+sees the fee payer's change output, and the agent pays the fees, so a vault that
+did not allow the agent could not spend at all. The UI should show the user's
+merchant allowlist only; the agent entry is an implementation detail.
+
+## Create flow
+
+Four transactions, signed in sequence by the admin wallet. Each endpoint returns
+unsigned CBOR; the client signs it and posts the signed CBOR to
+`/api/tx/submit`. Expect 10 to 60 seconds per step on preprod.
+
+```
+POST /api/vaults/draft               pick seeds, validate config, return draft
+POST /api/vaults/create/settings     launch the settings script
+POST /api/vaults/create/wallet       mint the vault NFT, return its address
+POST /api/vaults/create/permissions  install the three spenders, publish reference scripts
+POST /api/vaults/create/fund         deposit ADA and USDM, send the agent its fee ADA
+```
+
+### POST /api/vaults/draft
+
+```json
+{
+  "adminAddress": "addr_test1vq…",
+  "agentAddress": "addr_test1vq…",
+  "config": {
+    "perPaymentUsdm": "2.000000",
+    "dailyUsdm": "10.000000",
+    "windowHours": 24,
+    "allowlist": [{ "address": "addr_test1vq…", "name": "Premium Feed" }]
+  },
+  "depositUsdm": "20.000000"
+}
+```
+
+Returns `{ "draft": "<base64url>" }`. The draft holds no secrets; round-trip it
+opaque on every later create call.
+
+Validation, all `400 invalid_request`:
+
+- `adminAddress` and `agentAddress` must be distinct testnet payment addresses.
+- The admin wallet needs at least 45 ADA in total, and two pure ADA UTxOs of at
+  least 5 ADA for the seeds.
+- `perPaymentUsdm` must be greater than zero and no larger than `dailyUsdm`.
+- `windowHours` must be an integer from 1 to 720.
+- `allowlist` must contain 1 to 20 distinct addresses.
+- `depositUsdm` is optional, defaults to `"20.000000"`.
+
+The asset is server configured (`USDM_POLICY_ID`, `USDM_ASSET_NAME`), not a
+client choice.
+
+### The four create steps
+
+Each takes `{ "draft": "<base64url>" }` and returns:
+
+```json
+{
+  "draft": "<base64url>",
+  "tx": {
+    "cbor": "84a4…",
+    "hash": "9f2c…",
+    "purpose": "settings",
+    "summary": "Launch the settings script"
+  }
+}
+```
+
+When a step needs an earlier transaction on chain and it is not there yet, the
+response is `409 previous_step_unconfirmed`; retry in 5 seconds. If the draft's
+seed was spent, the response is `409 stale_draft`; request a new draft.
+
+Step order and what each does:
+
+1. `settings` launches a settings script seeded by an admin UTxO. Its datum lists
+   the agent key hash as the single member with threshold 1.
+2. `wallet` mints the vault NFT with an empty datum. The wallet step may return
+   an updated draft because a spent wallet seed is replaced, so always take the
+   returned draft. The response also carries the address:
+   ```json
+   { "draft": "…", "tx": { … }, "address": "addr_test1wq…" }
+   ```
+3. `permissions` writes the datum with three spenders (`glasswing_policy`,
+   `full_recipient_allow_list`, `fee_cap`), registers their reference scripts,
+   and tops the vault up to meet min ADA.
+4. `fund` moves 30 ADA and `depositUsdm` from the admin wallet into the vault,
+   and sends 5 ADA to the agent address so the agent can pay transaction fees.
+
+### POST /api/tx/submit
+
+```json
+{ "cbor": "84a4…", "address": "addr_test1vq…" }
+```
+
+`address` is optional and is the signer's own address. When supplied, inclusion
+is confirmed by watching that address for the transaction's output; otherwise the
+transaction endpoint is polled. Confirmation waits up to 90 seconds.
+
+```json
+{ "txHash": "9f2c…", "confirmed": true }
+```
+
+Errors: `400 invalid_request` (unparseable), `502 chain_rejected` (the ledger
+refused it, including policy rejections), `504 settlement_timeout` (broadcast but
+no inclusion in 90 seconds).
+
+Statement about spending: because Mesh evaluates the scripts while building, a
+payment the policy refuses never produces a transaction at all. The UI must say
+"rejected by the policy script", not "transaction failed".
+
+## Reading a vault
+
+### GET /api/vaults/:address
 
 ```ts
-type VaultStatus = "active" | "frozen";
-
 type VaultView = {
-  address: string;                 // bech32 script address
-  nftUnit: string;                 // policyId.assetNameHex
-  network: "preprod" | "devnet";
-  status: VaultStatus;
+  address: string;
+  network: "devnet" | "preprod" | "preview" | "mainnet";
+  status: "active" | "frozen";
+  nftUnit: string;
+  explorerUrl: string | null;
+  admin: { keyHash: string } | null;
+  agent: { keyHash: string } | null;
   policy: {
     perPaymentUsdm: string;
     dailyUsdm: string;
     windowHours: number;
     allowlist: { name: string; address: string }[];
-  };
+  } | null;                      // null for vaults not created through this instance
   balance: { usdm: string; ada: string };
   spend: {
-    windowStart: string;           // ISO
-    windowEnd: string;             // ISO
+    windowStart: string;         // ISO
+    windowEnd: string;           // ISO
     spentUsdm: string;
     remainingUsdm: string;
-  };
-  agent: { keyHash: string; address: string };
-  admin: { keyHash: string };
+  } | null;                      // null for foreign vaults, whose window is unknown
+  capabilities: { spend: boolean; revoke: boolean; configure: boolean };
 };
+```
 
-type PaymentStatus =
-  | "settled"
-  | "rejected_policy"
-  | "rejected_chain"
-  | "pending";
+`balance` and `spend` are read from chain every call. `policy` and the key hashes
+are recorded at creation and cannot be recovered from the chain, because the
+caps are compiled into the script parameters. A foreign vault shows its balance
+and script hashes but no caps and no window; `capabilities` turns spending and
+closing off.
 
-type RejectReason =
-  | "per_payment_cap"
-  | "daily_cap"
-  | "merchant_not_allowed"
-  | "vault_frozen"
-  | "insufficient_balance"
-  | "chain_rejected";
+A vault created here whose NFT is gone is `frozen` with zero balances, so the
+page survives a revoke. An address this instance never saw and that holds no NFT
+is `404 vault_not_found`.
 
-type Payment = {
+### GET /api/vaults
+
+```json
+{ "vaults": [{ "address": "addr_test1wq…", "createdAt": "…", "adminAddress": "addr_test1vq…" }] }
+```
+
+### GET /api/vaults/:address/payments?limit=20
+
+```ts
+type PaymentRow = {
   id: string;
-  createdAt: string;               // ISO
-  merchant: { name: string; url: string };
+  createdAt: string;             // ISO
+  direction: "out" | "in";
+  merchantName: string | null;
+  counterparty: string;
   amountUsdm: string;
-  status: PaymentStatus;
-  reason: RejectReason | null;
-  txHash: string | null;
+  status: "settled";
+  reason: null;
+  txHash: string;
   explorerUrl: string | null;
-  remainingUsdmAfter: string | null;
-};
-
-type PurchaseResult = {
-  payment: Payment;
-  resource: { title: string; body: string } | null;
 };
 ```
 
-## Endpoints
+Newest first, `limit` from 1 to 100. Rows are the net movement of the counted
+asset per transaction at the vault address, read through the Blockfrost-compatible
+REST API, so they survive a restart. A deposit is an `in` row, a payment and a
+close are `out` rows. `merchantName` is filled from the allowlist names recorded
+at creation. `502 chain_unavailable` if the provider cannot be read.
 
-### GET /api/health
+## Agent spending
 
-```json
-{ "ok": true, "network": "devnet", "vaultReady": true }
+The agent key stays in the browser. The server builds, the browser signs, the
+merchant settles.
+
+```
+browser  GET merchantUrl                      -> 402 + PAYMENT-REQUIRED
+browser  POST /api/vaults/:address/spend      -> unsigned cbor + nonce
+browser  sign with the agent key
+browser  GET merchantUrl + PAYMENT-SIGNATURE  -> resource
 ```
 
-### GET /api/vault
-
-Returns `VaultView`.
-
-### GET /api/payments?limit=20
+### POST /api/vaults/:address/spend
 
 ```json
-{ "payments": [ Payment, ... ] }
+{
+  "merchantUrl": "http://127.0.0.1:4021/premium/report",
+  "requirement": { … }
+}
 ```
 
-Newest first.
-
-### POST /api/demo/purchase
-
-Body: `{ "merchant": "premium-feed" }`
-
-Runs the full agent flow: 402, policy check, vault transaction, settlement,
-resource. Returns `PurchaseResult`. Takes 2 to 25 seconds depending on network.
-The frontend shows progress with a client-side step list; the endpoint is
-synchronous.
-
-Merchant keys: `premium-feed`, `market-data`, `unlisted-feed`.
-
-`unlisted-feed` is a valid merchant that is not on the allowlist. It always ends
-as `rejected_policy` or `rejected_chain` with `merchant_not_allowed`.
-
-### POST /api/demo/over-cap
-
-Body: none. Runs a purchase priced above the per-payment cap against
-`premium-feed`. Expected `rejected_chain` with `per_payment_cap`.
-
-### POST /api/vault/revoke
-
-Closes the vault and returns funds to the treasury.
+`requirement` is the `accepts[0]` object from the merchant's challenge. The
+server re-checks it and returns:
 
 ```json
-{ "txHash": "…", "status": "frozen" }
+{
+  "tx": { "cbor": "84a4…", "hash": "9f2c…" },
+  "nonce": "aa11…#0",
+  "payment": { "amountUsdm": "1.500000", "asset": "…", "payTo": "addr_test1vq…" },
+  "policy": { "perPaymentUsdm": "2.000000", "remainingTodayUsdm": "8.500000" }
+}
 ```
 
-Idempotent: a second call returns the same body with `409` if already revoked.
+`422` before building anything:
+
+- `per_payment_cap`, `daily_cap`, `insufficient_balance`
+- `merchant_not_allowed` (payee not on the allowlist)
+- `asset_not_supported` (the requirement prices a different asset)
+- `policy_rejected` (the script refused a build the pre-checks allowed)
+
+`400 invalid_request` for a malformed requirement or one for another network.
+`404 vault_not_found` if this instance did not create the vault (it has no policy
+parameters to build with). `409 vault_frozen` if it was closed, `409 retry_later`
+within 120 seconds of a window boundary, `502 chain_unavailable` if the settings
+UTxO cannot be read.
+
+The client then signs `tx.cbor` with the agent key and sends the merchant a
+`PAYMENT-SIGNATURE` header containing the x402 payload:
+
+```json
+{
+  "x402Version": 2,
+  "resource": { "url": "…", "description": "…", "mimeType": "application/json" },
+  "accepted": { … },
+  "payload": { "transaction": "base64 cbor", "nonce": "aa11…#0" }
+}
+```
+
+The merchant submits the transaction, waits for inclusion, and returns the
+resource with a `PAYMENT-RESPONSE` header.
+
+## Closing a vault
+
+### POST /api/vaults/:address/revoke
+
+Body is optional: `{ "adminAddress": "addr_test1vq…" }`. When supplied and it is
+not the vault admin, the response is `409 not_admin`. Returns the same unsigned
+envelope:
+
+```json
+{ "tx": { "cbor": "84a4…", "hash": "9f2c…" } }
+```
+
+The admin wallet signs and posts to `/api/tx/submit`. The transaction burns the
+vault NFT, returns the remaining ADA and USDM to the admin, and deregisters the
+spender scripts. `409 vault_frozen` if already closed.
 
 ## Errors
 
 Non-2xx bodies are `{ "error": "machine_code", "message": "human text" }`.
 
 - `400 invalid_request`
-- `409 vault_frozen`
-- `502 chain_unavailable`
+- `404 vault_not_found`
+- `409 vault_frozen` / `not_admin` / `previous_step_unconfirmed` / `stale_draft`
+  / `asset_mismatch` / `retry_later`
+- `422 per_payment_cap` / `daily_cap` / `insufficient_balance`
+  / `merchant_not_allowed` / `asset_not_supported` / `policy_rejected`
+- `502 chain_rejected` / `chain_unavailable`
 - `504 settlement_timeout`
+- `500 internal_error`
 
-## Fixtures
+## Network and provider
 
-Use these until the backend is live.
+`GET /api/health` returns:
 
 ```json
 {
-  "address": "addr_test1wq…",
-  "nftUnit": "aa11…4d414e44415445",
+  "ok": true,
+  "network": "preprod",
+  "provider": "blockfrost",
+  "asset": { "policy": "…", "name": "USDM", "unit": "…" },
+  "vaultCount": 3
+}
+```
+
+`provider` is `blockfrost` for a hosted project id, `devnet` for a local chain,
+and `blockfrost-compatible` for a custom endpoint. The frontend reads `network`
+to label the environment and disables wallet connect when the instance cannot
+reach a chain.
+
+Configuration is entirely by env:
+
+- `BLOCKFROST_API_KEY`: a preprod project id (or `DEMETER_API_KEY` for a Demeter
+  endpoint, or `INDEXER_URL` for a local devnet).
+- `CARDANO_NETWORK`: `preview`, `preprod` or `mainnet` (default `preprod`).
+- `USDM_POLICY_ID`, `USDM_ASSET_NAME`, optional `USDM_LABEL`.
+- `PORT` (default 4000).
+
+## Frontend checklist
+
+- Wallet connect with network id 0, and a visible network label.
+- Create wizard with four signing steps, progress per step, retry on
+  `previous_step_unconfirmed`, and a "save this phrase" screen for the agent key.
+- Vault page by address: caps, balance, spend state, activity, spend and revoke
+  gated by `capabilities`.
+- Agent run: fetch the 402, show the price, build, sign, call the merchant, show
+  the resource or the rejection reason in the user's words.
+- Every rejection shows the policy reason as the reason, not a generic failure.
+- The agent key needs the 5 ADA sent by the fund step to pay fees. Do not prompt
+  the user to fund the agent separately.
+
+## Fixtures
+
+Use these until a vault exists on preprod.
+
+```json
+{
+  "address": "addr_test1wqje73vqgyhg56egj4wsm0pkfehr8500pj50jsf8fj5nluc5584lh",
   "network": "preprod",
   "status": "active",
+  "nftUnit": "aa11…474c41535357494e47",
+  "explorerUrl": "https://preprod.cardanoscan.io/address/addr_test1wq…",
+  "admin": { "keyHash": "cc33…" },
+  "agent": { "keyHash": "bb22…" },
   "policy": {
     "perPaymentUsdm": "2.000000",
     "dailyUsdm": "10.000000",
     "windowHours": 24,
-    "allowlist": [
-      { "name": "Premium Feed", "address": "addr_test1vq…" },
-      { "name": "Market Data", "address": "addr_test1vq…" }
-    ]
+    "allowlist": [{ "name": "Premium Feed", "address": "addr_test1vq…" }]
   },
-  "balance": { "usdm": "25.000000", "ada": "42.500000" },
+  "balance": { "usdm": "20.000000", "ada": "31.500000" },
   "spend": {
     "windowStart": "2026-12-11T00:00:00.000Z",
     "windowEnd": "2026-12-12T00:00:00.000Z",
-    "spentUsdm": "4.000000",
-    "remainingUsdm": "6.000000"
+    "spentUsdm": "2.500000",
+    "remainingUsdm": "7.500000"
   },
-  "agent": { "keyHash": "bb22…", "address": "addr_test1vq…" },
-  "admin": { "keyHash": "cc33…" }
+  "capabilities": { "spend": true, "revoke": true, "configure": false }
 }
 ```
 
@@ -158,35 +373,17 @@ Use these until the backend is live.
 {
   "payments": [
     {
-      "id": "pay_0003",
+      "id": "f3a1",
       "createdAt": "2026-12-11T14:02:11.000Z",
-      "merchant": { "name": "Premium Feed", "url": "http://localhost:4021/premium/report" },
+      "direction": "out",
+      "merchantName": "Premium Feed",
+      "counterparty": "addr_test1vq…",
       "amountUsdm": "1.500000",
       "status": "settled",
       "reason": null,
       "txHash": "9f2c…",
-      "explorerUrl": "https://preprod.cardanoscan.io/transaction/9f2c…",
-      "remainingUsdmAfter": "6.000000"
-    },
-    {
-      "id": "pay_0002",
-      "createdAt": "2026-12-11T13:58:44.000Z",
-      "merchant": { "name": "Premium Feed", "url": "http://localhost:4021/premium/report" },
-      "amountUsdm": "4.000000",
-      "status": "rejected_chain",
-      "reason": "per_payment_cap",
-      "txHash": null,
-      "explorerUrl": null,
-      "remainingUsdmAfter": "7.500000"
+      "explorerUrl": "https://preprod.cardanoscan.io/transaction/9f2c…"
     }
   ]
 }
 ```
-
-## UI states the contract supports
-
-- loading vault, vault unavailable
-- policy chips, balance, remaining today
-- payment row: settled (tx link), rejected policy (reason), rejected chain (reason), pending
-- demo runner: idle, step progress, success with resource, rejection with reason
-- revoked state: banner, purchase button disabled

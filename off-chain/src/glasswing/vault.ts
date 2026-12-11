@@ -2,7 +2,6 @@ import {
   BlockfrostProvider,
   MeshWallet,
   TxBuilder,
-  applyParamsToScript,
   mint,
   output,
   resolveNativeScriptHash,
@@ -36,12 +35,18 @@ import {
   type WalletDatum,
 } from "@contracts-library/meshjs";
 
-import { bundledBlueprint, findValidator } from "../contract.js";
 import {
   loadEnv,
   resolveNetwork,
   type ChainProvider,
 } from "../node.js";
+import {
+  NETWORK_ID,
+  WALLET_TOKEN_NAME,
+  glasswingScript,
+  subtractAssets,
+} from "./protocol.js";
+import { withInlineDatum } from "./read.js";
 
 /**
  * Glasswing vault operations on a live chain: deploy the ContractsLibrary smart
@@ -108,11 +113,8 @@ export type BuiltPayment = {
 
 export type PeriodState = { period: number; accSpend: number };
 
-const WALLET_TOKEN_NAME = "474c41535357494e47"; // hex "GLASSWING"
-const NETWORK_ID = 0;
 const MIN_ADA = 5_000_000n;
 const PAYOUT_ADA = 2_000_000n;
-const VAULT_CHANGE_ADA = 1_500_000n;
 
 function lovelaceOf(utxo: UTxO): bigint {
   const entry = utxo.output.amount.find((a) => a.unit === "lovelace");
@@ -121,18 +123,6 @@ function lovelaceOf(utxo: UTxO): bigint {
 
 function unitOf(config: VaultConfig): string {
   return config.assetPolicy + config.assetName;
-}
-
-/**
- * yaci-store reports both `inline_datum` and `data_hash` on script outputs;
- * Mesh rejects the pair when the hash is stale. For an inline datum the hash is
- * redundant, so drop it before the builder sees the UTxO.
- */
-function withInlineDatum(utxo: UTxO): UTxO {
-  if (!utxo.output.plutusData) return utxo;
-  const output = { ...utxo.output } as UTxO["output"] & { dataHash?: string };
-  delete output.dataHash;
-  return { ...utxo, output };
 }
 
 async function pickSeed(
@@ -286,29 +276,6 @@ export async function mintTestAsset(
     "asset.mint",
   );
   return { policy, nameHex, unit };
-}
-
-function glasswingScript(
-  walletHash: string,
-  config: VaultConfig,
-): PlutusScript {
-  if (bundledBlueprint === null) {
-    throw new Error("No blueprint bundled. Run the on-chain build first.");
-  }
-  const code = findValidator(bundledBlueprint, "glasswing_policy.withdraw");
-  const params: object[] = [
-    { constructor: 1, fields: [{ bytes: walletHash }] },
-    { bytes: WALLET_TOKEN_NAME },
-    { bytes: config.assetPolicy },
-    { bytes: config.assetName },
-    { int: Number(config.perPaymentMax) },
-    { int: Number(config.periodMax) },
-    { int: config.intervalMs },
-  ];
-  return {
-    code: applyParamsToScript(code, params, "JSON"),
-    version: "V3",
-  };
 }
 
 export async function deployVault(
@@ -476,24 +443,6 @@ function withPeriodState(
         : s,
     ),
   };
-}
-
-function subtractAssets(assets: Asset[], payout: Asset[]): Asset[] {
-  const remaining = new Map(assets.map((a) => [a.unit, BigInt(a.quantity)]));
-  for (const asset of payout) {
-    const current = remaining.get(asset.unit) ?? 0n;
-    const next = current - BigInt(asset.quantity);
-    if (next < 0n) throw new Error(`Vault lacks ${asset.unit}`);
-    remaining.set(asset.unit, next);
-  }
-  const result = [...remaining.entries()]
-    .filter(([, quantity]) => quantity > 0n)
-    .map(([unit, quantity]) => ({ unit, quantity: quantity.toString() }));
-  const lovelace = BigInt(remaining.get("lovelace") ?? 0n);
-  if (lovelace < VAULT_CHANGE_ADA) {
-    throw new Error("Vault change would fall below min ADA");
-  }
-  return result;
 }
 
 /**

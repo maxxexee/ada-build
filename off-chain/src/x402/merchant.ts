@@ -122,8 +122,28 @@ export function createMerchant(config: MerchantConfig): Merchant {
     accepts: [requirement],
   };
 
-  const settled = new Map<string, SettlementResponse>();
-  const app = express();
+          const settled = new Map<string, SettlementResponse>();
+        const app = express();
+        // A browser buys from this endpoint cross-origin, so it has to read the
+        // payment headers and send the signature.
+        app.use((request, response, next) => {
+          response.set("Access-Control-Allow-Origin", "*");
+          response.set(
+            "Access-Control-Allow-Headers",
+            "Content-Type, PAYMENT-SIGNATURE",
+          );
+          response.set(
+            "Access-Control-Expose-Headers",
+            "PAYMENT-REQUIRED, PAYMENT-RESPONSE",
+          );
+          response.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+          if (request.method === "OPTIONS") {
+            response.sendStatus(204);
+            return;
+          }
+          next();
+        });
+
 
   app.get("/health", (_request, response) => {
     response.json({ ok: true, network: config.network });
