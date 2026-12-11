@@ -13,11 +13,11 @@ export function PolicyPanel({ policy, asset, adminHash, agentHash }: PolicyPanel
     return (
       <section className="card">
         <h2 className="card-title">Policy</h2>
-        <p className="muted">
+        <p className="card-sub">
           The caps are compiled into this vault's script parameters and cannot be
           read back from its address. This instance did not create it, so the
-          rules are unknown here. The balance and spend state below are still read
-          from the chain.
+          rules are unknown here. The balance and spend state are still read from
+          the chain.
         </p>
       </section>
     );
@@ -25,7 +25,11 @@ export function PolicyPanel({ policy, asset, adminHash, agentHash }: PolicyPanel
 
   return (
     <section className="card">
-      <h2 className="card-title">Policy</h2>
+      <div className="card-head">
+        <h2 className="card-title">Policy</h2>
+        <span className="tag">script parameters</span>
+      </div>
+
       <dl className="rules">
         <div>
           <dt>Per payment</dt>
@@ -34,39 +38,36 @@ export function PolicyPanel({ policy, asset, adminHash, agentHash }: PolicyPanel
           </dd>
         </div>
         <div>
-          <dt>Daily window</dt>
+          <dt>Window budget</dt>
           <dd>
-            {policy.dailyUsdm.replace(/\.?0+$/, "")} {asset}
+            {policy.dailyUsdm.replace(/\.?0+$/, "")} {asset} / {policy.windowHours}h
           </dd>
         </div>
         <div>
-          <dt>Window length</dt>
-          <dd>{policy.windowHours}h, fixed boundaries</dd>
-        </div>
-        <div>
-          <dt>Agent key hash</dt>
-          <dd className="mono" title={agentHash ?? undefined}>
-            {agentHash ? shortAddress(agentHash, 12, 8) : "unknown"}
+          <dt>Agent key</dt>
+          <dd title={agentHash ?? undefined}>
+            {agentHash ? shortAddress(agentHash, 10, 6) : "unknown"}
           </dd>
         </div>
         <div>
-          <dt>Admin key hash</dt>
-          <dd className="mono" title={adminHash ?? undefined}>
-            {adminHash ? shortAddress(adminHash, 12, 8) : "unknown"}
+          <dt>Admin key</dt>
+          <dd title={adminHash ?? undefined}>
+            {adminHash ? shortAddress(adminHash, 10, 6) : "unknown"}
           </dd>
         </div>
       </dl>
 
-      <h3 className="card-title allow-head">Merchant allowlist</h3>
-      <div className="allow-table">
-        {policy.allowlist.map((entry) => (
-          <div className="allow-entry" key={entry.address}>
-            <span>{entry.name || "unnamed"}</span>
-            <span className="mono" title={entry.address}>
-              {shortAddress(entry.address, 12, 6)}
+      <div>
+        <div className="section-label" style={{ marginBottom: 8 }}>
+          Allowlisted merchants
+        </div>
+        <div className="chips">
+          {policy.allowlist.map((entry) => (
+            <span className="tag-chip" key={entry.address} title={entry.address}>
+              {entry.name || shortAddress(entry.address, 10, 5)}
             </span>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </section>
   );

@@ -20,7 +20,8 @@ function KeyInput({
   onUnlock: () => void;
 }) {
   return (
-    <div className="agent-key">
+    <div className="field">
+      <span className="field-label">Agent phrase</span>
       <textarea
         aria-label="Agent recovery phrase"
         placeholder="Paste the 24 word agent phrase"
@@ -29,9 +30,17 @@ function KeyInput({
         rows={2}
         spellCheck={false}
       />
-      <button type="button" className="btn" onClick={onUnlock} disabled={phrase.trim() === ""}>
-        Unlock agent
-      </button>
+      <div className="row">
+        <span className="hint">Stays in this tab. Never sent to the API.</span>
+        <button
+          type="button"
+          className="btn sm"
+          onClick={onUnlock}
+          disabled={phrase.trim() === ""}
+        >
+          Unlock agent
+        </button>
+      </div>
     </div>
   );
 }
@@ -54,24 +63,48 @@ function QuoteCard({
   return (
     <div className="quote">
       <div className="row">
-        <span className="label">resource</span>
-        <span>{quote.required.resource.description || quote.required.resource.url}</span>
+        <span className="label">Resource</span>
+        <span style={{ textAlign: "right" }}>
+          {quote.required.resource.description || quote.required.resource.url}
+        </span>
       </div>
       <div className="row">
-        <span className="label">price</span>
+        <span className="label">Price</span>
         <span className="mono">
           {atomic(quote.accepted.amount)} {asset}
         </span>
       </div>
       <div className="row">
-        <span className="label">pay to</span>
+        <span className="label">Pay to</span>
         <span className="mono" title={quote.accepted.payTo}>
           {shortAddress(quote.accepted.payTo, 12, 6)}
         </span>
       </div>
+      <div className="trace-line">
+        <span className="trace-mark">402</span>
+        <div className="trace-body">
+          <div className="trace-title">Payment required</div>
+          <div className="trace-text">
+            {quote.accepted.scheme} on {quote.accepted.network}
+          </div>
+        </div>
+      </div>
       {capNote ? <p className="hint">{capNote}</p> : null}
-      <button type="button" className="btn primary" onClick={onPay} disabled={!agentReady || busy}>
-        {busy ? "settling" : agentReady ? "Pay from vault" : "Unlock the agent first"}
+      <button
+        type="button"
+        className="btn primary block"
+        onClick={onPay}
+        disabled={!agentReady || busy}
+      >
+        {busy ? (
+          <>
+            <span className="spinner" /> settling
+          </>
+        ) : agentReady ? (
+          "Pay from vault"
+        ) : (
+          "Unlock the agent first"
+        )}
       </button>
     </div>
   );
@@ -86,16 +119,22 @@ function DeliveredCard({
 }) {
   const href = transactionUrl(explorerUrl, delivered.txHash);
   return (
-    <div className="delivered">
-      <span className="label">resource served</span>
+    <div className="agent-trace">
+      <div className="trace-line ok">
+        <span className="trace-mark">OK</span>
+        <div className="trace-body">
+          <div className="trace-title">Settled and served</div>
+          <div className="trace-text">HTTP 200 with the resource below</div>
+        </div>
+      </div>
       <pre className="resource">{delivered.body}</pre>
       <div className="row">
         <span className="mono" title={delivered.txHash}>
-          {shortAddress(delivered.txHash, 12, 8)}
+          {shortAddress(delivered.txHash, 14, 8)}
         </span>
         {href ? (
           <a className="link" href={href} target="_blank" rel="noreferrer">
-            tx
+            tx ↗
           </a>
         ) : null}
       </div>
@@ -105,13 +144,41 @@ function DeliveredCard({
 
 function DisabledPanel() {
   return (
-    <section className="card agent-card">
+    <section className="card" id="agent-run">
       <h2 className="card-title">Agent run</h2>
-      <p className="muted">
+      <p className="card-sub">
         Spending is off. The vault is closed, or this instance did not create it,
         so it has no policy parameters to build a spend with.
       </p>
     </section>
+  );
+}
+
+function RunOutcome({
+  rejection,
+  delivered,
+  error,
+  explorerUrl,
+}: {
+  rejection: string | null;
+  delivered: Delivered | null;
+  error: string | null;
+  explorerUrl: string | null;
+}) {
+  return (
+    <>
+      {rejection ? (
+        <div className="trace-line bad">
+          <span className="trace-mark">X</span>
+          <div className="trace-body">
+            <div className="trace-title">Refused</div>
+            <div className="trace-text">{rejection}</div>
+          </div>
+        </div>
+      ) : null}
+      {delivered ? <DeliveredCard delivered={delivered} explorerUrl={explorerUrl} /> : null}
+      {error ? <Notice kind="error">{error}</Notice> : null}
+    </>
   );
 }
 
@@ -122,22 +189,28 @@ export function AgentConsole({ view, asset, onSettled }: AgentConsoleProps) {
   const capNote = view.policy
     ? Number(atomic(run.quote?.accepted.amount ?? "0")) >
       Number(view.policy.perPaymentUsdm)
-      ? `Above the ${atomic(view.policy.perPaymentUsdm)} per payment cap. The API will refuse it.`
+      ? `Above the ${atomic(view.policy.perPaymentUsdm)} per payment cap. The API will refuse it before building anything.`
       : `Inside the ${atomic(view.policy.perPaymentUsdm)} per payment cap.`
     : null;
 
   return (
-    <section className="card agent-card">
-      <h2 className="card-title">Agent run</h2>
-      <p className="muted">
-        The agent key stays in this tab. The server builds the payment; this
-        browser signs it; the merchant settles it.
+    <section className="card" id="agent-run">
+      <div className="card-head">
+        <h2 className="card-title">Agent run</h2>
+        <span className="tag">x402</span>
+      </div>
+      <p className="card-sub">
+        The server builds the payment, this browser signs it with the agent key,
+        the merchant settles it.
       </p>
 
       {run.agent ? (
-        <div className="row agent-unlocked">
-          <span className="mono" title={run.agent.address}>
-            {shortAddress(run.agent.address, 12, 6)}
+        <div className="row">
+          <span className="chip">
+            <span className="status-dot" />
+            <span className="mono" title={run.agent.address}>
+              {shortAddress(run.agent.address, 10, 6)}
+            </span>
           </span>
           <button type="button" className="link" onClick={() => run.setAgent(null)}>
             lock
@@ -148,7 +221,7 @@ export function AgentConsole({ view, asset, onSettled }: AgentConsoleProps) {
       )}
 
       <label className="field">
-        <span className="field-label">Merchant URL</span>
+        <span className="field-label">Merchant endpoint</span>
         <input
           placeholder="http://127.0.0.1:4021/premium/report"
           value={run.url}
@@ -156,13 +229,14 @@ export function AgentConsole({ view, asset, onSettled }: AgentConsoleProps) {
           spellCheck={false}
         />
       </label>
+
       <button
         type="button"
-        className="btn"
+        className="btn block"
         onClick={() => void run.ask()}
         disabled={!run.url.trim().startsWith("http") || run.busy !== null}
       >
-        {run.busy === "quote" ? "asking" : "Request price"}
+        {run.busy === "quote" ? "Asking the merchant…" : "Request the 402 price"}
       </button>
 
       {run.quote ? (
@@ -176,16 +250,12 @@ export function AgentConsole({ view, asset, onSettled }: AgentConsoleProps) {
         />
       ) : null}
 
-      {run.rejection ? (
-        <Notice kind="error" title="The payment did not go through">
-          {run.rejection}
-        </Notice>
-      ) : null}
-
-      {run.delivered ? (
-        <DeliveredCard delivered={run.delivered} explorerUrl={view.explorerUrl} />
-      ) : null}
-      {run.error ? <Notice kind="error">{run.error}</Notice> : null}
+      <RunOutcome
+        rejection={run.rejection}
+        delivered={run.delivered}
+        error={run.error}
+        explorerUrl={view.explorerUrl}
+      />
     </section>
   );
 }

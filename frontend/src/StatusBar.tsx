@@ -2,21 +2,21 @@ import { useState } from "react";
 
 import type { Health } from "./api/types.js";
 import { shortAddress } from "./lib/format.js";
-import { useRoute } from "./router.js";
 import { useWallet } from "./wallet/context.js";
 
-type TopBarProps = {
+type StatusBarProps = {
   health: Health | null;
   healthError: string | null;
   onRetryHealth: () => void;
+  vaultCount: number | null;
 };
 
-function NetworkChip({ health, healthError, onRetryHealth }: TopBarProps) {
+function ApiChip({ health, healthError, onRetryHealth }: Omit<StatusBarProps, "vaultCount">) {
   if (health) {
     return (
-      <span className="chip" title={`provider: ${health.provider}`}>
-        <span className="dot" />
-        {health.network} · {health.asset.name}
+      <span className="chip good" title={`provider: ${health.provider}`}>
+        <span className="live-dot" />
+        API online
       </span>
     );
   }
@@ -32,7 +32,7 @@ function NetworkChip({ health, healthError, onRetryHealth }: TopBarProps) {
   );
 }
 
-function WalletMenu() {
+function WalletControl() {
   const wallet = useWallet();
   const [open, setOpen] = useState(false);
 
@@ -40,6 +40,7 @@ function WalletMenu() {
     return (
       <span className="wallet">
         <span className="chip">
+          <span className="status-dot" />
           {wallet.name ?? "wallet"} · {shortAddress(wallet.address, 8, 5)}
         </span>
         <button type="button" className="link" onClick={wallet.disconnect}>
@@ -53,11 +54,17 @@ function WalletMenu() {
     <span className="wallet">
       <button
         type="button"
-        className="btn"
+        className="btn sm primary"
         onClick={() => setOpen((value) => !value)}
         disabled={wallet.connecting}
       >
-        {wallet.connecting ? "connecting" : "connect wallet"}
+        {wallet.connecting ? (
+          <>
+            <span className="spinner" /> connecting
+          </>
+        ) : (
+          "Connect wallet"
+        )}
       </button>
       {open ? (
         <div className="wallet-menu">
@@ -89,25 +96,32 @@ function WalletMenu() {
   );
 }
 
-export function TopBar(props: TopBarProps) {
-  const route = useRoute();
+function providerLabel(health: Health | null): string {
+  if (!health) return "unknown";
+  return health.provider === "devnet" ? "local node" : health.provider;
+}
+
+export function StatusBar(props: StatusBarProps) {
+  const { health, vaultCount } = props;
   return (
-    <header className="topbar">
-      <a className="brand" href="#/">
-        <span className="brand-mark" aria-hidden="true" />
-        Glasswing
-      </a>
-      <nav className="nav">
-        <a className={route.name === "vaults" ? "active" : ""} href="#/">
-          Vaults
-        </a>
-        <a className={route.name === "create" ? "active" : ""} href="#/new">
-          New vault
-        </a>
-      </nav>
-      <div className="topbar-right">
-        <NetworkChip {...props} />
-        <WalletMenu />
+    <header className="statusbar">
+      <div className="statusbar-left">
+        <span className="chip">
+          <span className="status-dot" />
+          <strong>{health ? health.network : "Cardano"}</strong> · {providerLabel(health)}
+        </span>
+      </div>
+      <div className="statusbar-center">
+        <span className="chip">
+          Asset <strong>{health?.asset.name ?? "USDM"}</strong>
+        </span>
+        <span className="chip">
+          Vaults <strong>{vaultCount ?? health?.vaultCount ?? 0}</strong>
+        </span>
+        <ApiChip {...props} />
+      </div>
+      <div className="statusbar-right">
+        <WalletControl />
       </div>
     </header>
   );

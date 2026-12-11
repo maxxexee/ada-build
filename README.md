@@ -142,16 +142,27 @@ tUSDM deposit when the wallet holds none. Test ADA comes from
 
 ### Dashboard
 
-The dashboard is the operator console for the API above.
+The dashboard is the operator console for the API above. One command starts the
+API and the dashboard together:
 
 ```bash
-cd frontend
-npm install
-npm run dev        # http://localhost:5173, proxies /api to 127.0.0.1:4000
+cp .env.example .env                     # root connection seams
+cp off-chain/.env.example off-chain/.env.local
+# set BLOCKFROST_API_KEY, USDM_POLICY_ID and USDM_ASSET_NAME in .env.local
+# (the preprod values are in the snippet above)
+just frontend                            # http://localhost:5173
 ```
 
-It needs the control API running (`npm run control` in `off-chain`) and a CIP-30
-wallet extension on a test network. For a static build, `npm run build` writes
+`just frontend` runs `npm run control` in `off-chain` as a child process and
+`npm run dev` in `frontend`, so Ctrl-C stops both. To run the two halves
+separately:
+
+```bash
+cd off-chain && npm run control   # the API, port 4000
+cd frontend && npm run dev        # the dashboard, port 5173
+```
+
+It needs a CIP-30 wallet extension on a test network. For a static build, `npm run build` writes
 `frontend/dist`; set `VITE_API_BASE` when the API is on another origin, because
 the Vite proxy only exists in development.
 
@@ -347,11 +358,25 @@ blueprint/plutus.json                     CIP 57 blueprint
 frontend/                                 self serve dashboard for spec/api.md
 ```
 
+## Built with
+
+This project started from a `cardano-init` scaffold and composes the Cardano
+Foundation's [ContractsLibrary](https://github.com/input-output-hk/contracts-library)
+instead of forking it. The pieces that are ours:
+
+- `on-chain/validators/glasswing_policy.ak`, the per payment and per window
+  spending policy, written for this project.
+- Everything in `off-chain/src/glasswing/` and `off-chain/src/app/`, the
+  derivation, transaction builders, control API and index.
+- `off-chain/src/x402/` and `frontend/`.
+
+The ContractsLibrary smart wallet, settings script, recipient allowlist and fee
+cap scripts are used as published, through `@contracts-library/meshjs`. The
+scaffold's sample gift card validator (`on-chain/validators/giftcard.ak`) and
+its off-chain library are untouched boilerplate and are not part of the product.
+
+Upstream is Apache-2.0; this repository has not chosen a license yet.
+
 ## Team
 
 Built by Maxx.
-
-## License
-
-No license has been chosen yet. Add one before anyone outside the team builds
-on this.

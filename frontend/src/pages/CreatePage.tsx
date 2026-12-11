@@ -7,39 +7,63 @@ import { PolicyStep } from "./create/PolicyStep.js";
 import { SignStep } from "./create/SignStep.js";
 import { useCreateWizard } from "./create/useCreateWizard.js";
 
+const STEPS = [
+  { key: "policy", label: "Policy and allowlist" },
+  { key: "agent", label: "Agent key" },
+  { key: "sign", label: "Four signatures" },
+] as const;
+
+function Stepper({ stage }: { stage: "policy" | "agent" | "sign" }) {
+  const current = STEPS.findIndex((step) => step.key === stage);
+  return (
+    <div className="stepper">
+      {STEPS.map((step, index) => (
+        <div
+          key={step.key}
+          className={`stepper-step ${index === current ? "active" : ""} ${
+            index < current ? "done" : ""
+          }`}
+        >
+          <b>{index + 1}</b>
+          {step.label}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function CreatePage({ health }: { health: Health | null }) {
   const wallet = useWallet();
   const wizard = useCreateWizard(wallet.address, wallet.sign);
-  const networkMismatch = health !== null && health.network !== "preprod";
 
   return (
     <div className="page narrow">
       <header className="page-head">
         <div>
-          <h1>New vault</h1>
+          <div className="eyebrow">New vault</div>
+          <h1>Set the limits once.</h1>
           <p className="lede">
-            Set the limits once. The ledger enforces them on every payment after
-            that. Your wallet signs; the server never holds a key.
+            The ledger enforces them on every payment after that. Your wallet
+            signs; the server never holds a key.
           </p>
         </div>
       </header>
 
-      {networkMismatch ? (
-        <Notice kind="info">
-          This instance is on {health.network}. The addresses in the README are
-          preprod; drafts created here belong to the connected chain.
-        </Notice>
-      ) : null}
+      <Stepper stage={wizard.stage} />
 
       {wallet.address ? (
         <p className="wallet-line">
-          Admin <span className="mono">{shortAddress(wallet.address, 14, 8)}</span>
+          Admin{" "}
+          <span className="chip">
+            <span className="status-dot" />
+            <span className="mono">{shortAddress(wallet.address, 14, 8)}</span>
+          </span>
           {wallet.name ? <span className="muted"> via {wallet.name}</span> : null}
         </p>
       ) : (
         <Notice kind="info" title="Connect your admin wallet">
           The admin wallet creates the vault and is the only key that can close
-          it. Use the connect button in the top bar.
+          it. Use the connect button in the status bar.
         </Notice>
       )}
 
@@ -77,6 +101,13 @@ export function CreatePage({ health }: { health: Health | null }) {
           onRetry={wizard.retry}
           onRestart={wizard.restart}
         />
+      ) : null}
+
+      {health && health.network !== "preprod" ? (
+        <p className="hint">
+          This instance reads {health.network}. A vault created here belongs to
+          that chain, not to the preprod addresses in the README.
+        </p>
       ) : null}
     </div>
   );

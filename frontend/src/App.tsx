@@ -2,14 +2,46 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "./api/client.js";
 import type { Health } from "./api/types.js";
+import { useFleet } from "./fleet/useFleet.js";
 import { CreatePage } from "./pages/CreatePage.js";
 import { VaultPage } from "./pages/VaultPage.js";
 import { VaultsPage } from "./pages/VaultsPage.js";
 import { useRoute } from "./router.js";
-import { TopBar } from "./TopBar.js";
+import { Sidebar } from "./Sidebar.js";
+import { StatusBar } from "./StatusBar.js";
+
+type RouteViewProps = {
+  route: ReturnType<typeof useRoute>;
+  health: Health | null;
+  healthError: string | null;
+  fleet: ReturnType<typeof useFleet>;
+  onRetry: () => void;
+};
+
+function RouteView({ route, health, healthError, fleet, onRetry }: RouteViewProps) {
+  if (route.name === "create") return <CreatePage health={health} />;
+  if (route.name === "vault") {
+    return (
+      <VaultPage
+        address={route.address}
+        asset={health?.asset.name ?? "USDM"}
+        onMutated={onRetry}
+      />
+    );
+  }
+  return (
+    <VaultsPage
+      fleet={fleet}
+      health={health}
+      healthError={healthError}
+      onRetry={onRetry}
+    />
+  );
+}
 
 export default function App() {
   const route = useRoute();
+  const fleet = useFleet();
   const [health, setHealth] = useState<Health | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
@@ -28,22 +60,54 @@ export default function App() {
 
   useEffect(loadHealth, [loadHealth]);
 
+  const { refresh: refreshFleet } = fleet;
+  const viewKey = route.name === "vault" ? `vault:${route.address}` : route.name;
+
+  // A new vault lands on its page after the wizard, so the index has to be
+  // rebuilt on navigation rather than only when this tab first loads.
+  useEffect(() => {
+    void refreshFleet();
+  }, [refreshFleet, viewKey]);
+
+  const reload = useCallback(() => {
+    loadHealth();
+    void refreshFleet();
+  }, [loadHealth, refreshFleet]);
+
   return (
-    <div className="app">
-      <TopBar health={health} healthError={healthError} onRetryHealth={loadHealth} />
-      <main className="main">
-        {route.name === "vaults" ? (
-          <VaultsPage health={health} healthError={healthError} onRetry={loadHealth} />
-        ) : null}
-        {route.name === "create" ? <CreatePage health={health} /> : null}
-        {route.name === "vault" ? (
-          <VaultPage address={route.address} asset={health?.asset.name ?? "USDM"} />
-        ) : null}
-      </main>
-      <footer className="footer">
-        <span>The limits are enforced by the script, not by this page.</span>
-        <span>Glasswing · {health?.network ?? "Cardano"} · x402</span>
-      </footer>
+    <div className="shell">
+      <Sidebar
+        vaults={fleet.vaults}
+        loading={fleet.status === "loading"}
+      />
+
+      <div className="workspace">
+        <StatusBar
+          health={health}
+          healthError={healthError}
+          onRetryHealth={loadHealth}
+          vaultCount={fleet.status === "ready" ? fleet.vaults.length : health?.vaultCount ?? null}
+        />
+
+        <main className="main">
+          <div className="view-enter" key={viewKey}>
+            <RouteView
+              route={route}
+              health={health}
+              healthError={healthError}
+              fleet={fleet}
+              onRetry={reload}
+            />
+          </div>
+        </main>
+
+        <footer className="footer">
+          <span>The limits are enforced by the script, not by this page.</span>
+          <span>
+            Glasswing · {health?.network ?? "Cardano"} · x402
+          </span>
+        </footer>
+      </div>
     </div>
   );
 }

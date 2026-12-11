@@ -1,176 +1,212 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-
-import { api } from "../api/client.js";
-import type { Health, VaultSummary } from "../api/types.js";
-import { describeError } from "../lib/errors.js";
-import { shortAddress, timestamp } from "../lib/format.js";
+import type { Health } from "../api/types.js";
+import type { useFleet } from "../fleet/useFleet.js";
+import { amount, shortAddress } from "../lib/format.js";
 import { navigate } from "../router.js";
 import { Notice } from "../ui/Notice.js";
 
 type VaultsPageProps = {
+  fleet: ReturnType<typeof useFleet>;
   health: Health | null;
   healthError: string | null;
   onRetry: () => void;
 };
 
-type List =
-  | { status: "loading" }
-  | { status: "ready"; vaults: VaultSummary[] }
-  | { status: "error"; message: string };
-
-const HEADERS = ["vault", "admin", "created", ""];
-
-function VaultRow({ vault }: { vault: VaultSummary }) {
+function FleetStats({ fleet }: { fleet: VaultsPageProps["fleet"] }) {
   return (
-    <a className="vault-row" href={`#/vault/${vault.address}`}>
-      <span className="vault-address">{shortAddress(vault.address, 16, 8)}</span>
-      <span className="vault-meta">{shortAddress(vault.adminAddress, 10, 6)}</span>
-      <span className="vault-meta">{timestamp(vault.createdAt)}</span>
-      <span className="vault-open">open</span>
-    </a>
+    <dl className="stat-strip">
+      <div>
+        <dt>Held by the scripts</dt>
+        <dd>
+          {amount(fleet.totalUsdm.toFixed(6))} USDM
+        </dd>
+      </div>
+      <div>
+        <dt>Vaults indexed</dt>
+        <dd>{fleet.vaults.length}</dd>
+      </div>
+      <div>
+        <dt>Active</dt>
+        <dd>{fleet.active}</dd>
+      </div>
+      <div>
+        <dt>Closed</dt>
+        <dd>{fleet.vaults.length - fleet.active}</dd>
+      </div>
+    </dl>
   );
 }
 
-function VaultList({ list, onRefresh }: { list: List; onRefresh: () => void }) {
+function VaultCard({ entry }: { entry: VaultsPageProps["fleet"]["vaults"][number] }) {
+  const { summary, view } = entry;
+  const frozen = view?.status === "frozen";
+  const spent = view?.spend ? Number(view.spend.spentUsdm) : null;
+  const daily = view?.policy ? Number(view.policy.dailyUsdm) : null;
+  const used = spent !== null && daily !== null && daily > 0 ? (spent / daily) * 100 : null;
+
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2 className="card-title">Created through this instance</h2>
-        <button type="button" className="link" onClick={onRefresh}>
-          refresh
+    <button
+      type="button"
+      className="vault-card"
+      onClick={() => navigate(`/vault/${summary.address}`)}
+    >
+      <div className="vault-card-head">
+        <span className="vault-card-name">{frozen ? "Closed vault" : "Agent vault"}</span>
+        <span className={`tag ${frozen ? "" : "ok"}`}>{frozen ? "closed" : "active"}</span>
+      </div>
+
+      <div>
+        <div className="vault-card-balance">
+          {view ? amount(view.balance.usdm) : "n/a"}
+          <small>USDM</small>
+        </div>
+        <div className="hint">{view ? `${amount(view.balance.ada)} ADA for fees` : "balance unreadable"}</div>
+      </div>
+
+      {used !== null ? (
+        <div className="meter-block">
+          <div className="meter">
+            <span style={{ width: `${Math.min(100, used)}%` }} />
+          </div>
+          <div className="meter-label">
+            <span>
+              {amount(view?.spend?.spentUsdm ?? "0")} of {amount(view?.policy?.dailyUsdm ?? "0")} this window
+            </span>
+            <span>{Math.round(used)}%</span>
+          </div>
+        </div>
+      ) : (
+        <p className="hint">
+          {frozen ? "The policy has nothing left to protect." : "Policy parameters unknown here."}
+        </p>
+      )}
+
+      <div className="vault-card-foot">
+        <span className="mono">{shortAddress(summary.address, 12, 6)}</span>
+        <span>open →</span>
+      </div>
+    </button>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="empty-state">
+      <div className="empty-icon">+</div>
+      <h2>No vault yet</h2>
+      <p className="muted">
+        Create an on-chain spending account with a per payment cap, a daily budget
+        and an allowlist. Four signatures, then the agent can pay.
+      </p>
+      <button type="button" className="btn primary" onClick={() => navigate("/new")}>
+        Create the first vault
+      </button>
+    </div>
+  );
+}
+
+function OverviewHero({
+  refreshing,
+  onRetry,
+}: {
+  refreshing: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <section className="hero">
+      <div>
+        <div className="eyebrow">Spending authority</div>
+        <h1>Program your money.</h1>
+        <p className="lede">
+          Set a per payment cap, a daily budget and an allowlist. The script
+          enforces them; the agent key cannot raise them or close the vault.
+          This page only reads that state.
+        </p>
+      </div>
+      <div className="hero-actions">
+        <button type="button" className="btn primary" onClick={() => navigate("/new")}>
+          New vault
+        </button>
+        <button type="button" className="btn" onClick={onRetry} disabled={refreshing}>
+          {refreshing ? "Refreshing…" : "Refresh"}
         </button>
       </div>
-      {list.status === "loading" ? <p className="muted">Reading the index…</p> : null}
-      {list.status === "error" ? <Notice kind="error">{list.message}</Notice> : null}
-      {list.status === "ready" && list.vaults.length === 0 ? (
-        <div className="empty">
-          <p>No vault yet. Create one with your own wallet in four signatures.</p>
-          <a className="btn primary" href="#/new">
-            Create the first vault
-          </a>
-        </div>
-      ) : null}
-      {list.status === "ready" && list.vaults.length > 0 ? (
-        <div className="vault-list">
-          <div className="vault-row head">
-            {HEADERS.map((label, index) => (
-              <span key={index}>{label}</span>
-            ))}
-          </div>
-          {list.vaults.map((vault) => (
-            <VaultRow key={vault.address} vault={vault} />
-          ))}
-        </div>
-      ) : null}
     </section>
   );
 }
 
-function OpenByAddress() {
-  const [address, setAddress] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  function open(event: FormEvent) {
-    event.preventDefault();
-    const value = address.trim();
-    if (!value.startsWith("addr_test1")) {
-      setError("A vault address starts with addr_test1");
-      return;
-    }
-    setError(null);
-    navigate(`/vault/${value}`);
-  }
-
-  return (
-    <section className="card">
-      <h2 className="card-title">Open by address</h2>
-      <p className="muted">
-        Any vault address can be read. Spending and closing need the policy
-        parameters, which only exist for vaults this instance created.
-      </p>
-      <form className="inline-form" onSubmit={open}>
-        <input
-          aria-label="Vault address"
-          placeholder="addr_test1…"
-          value={address}
-          onChange={(event) => setAddress(event.target.value)}
-          spellCheck={false}
-        />
-        <button type="submit" className="btn">
-          Open
-        </button>
-      </form>
-      {error ? <p className="field-error">{error}</p> : null}
-    </section>
-  );
-}
-
-export function VaultsPage({ health, healthError, onRetry }: VaultsPageProps) {
-  const [list, setList] = useState<List>({ status: "loading" });
-
-  const load = useCallback(() => {
-    setList({ status: "loading" });
-    api
-      .vaults()
-      .then(({ vaults }) => setList({ status: "ready", vaults }))
-      .catch((error: unknown) =>
-        setList({ status: "error", message: describeError(error) }),
-      );
-  }, []);
-
-  useEffect(load, [load]);
-
+export function VaultsPage({ fleet, health, healthError, onRetry }: VaultsPageProps) {
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>Vaults</h1>
-          <p className="lede">
-            A spending account your agent can use, inside limits the script
-            enforces on every payment. The balance is held by the contract, not
-            by this app.
-          </p>
-        </div>
-        <a className="btn primary" href="#/new">
-          New vault
-        </a>
-      </header>
+      <OverviewHero refreshing={fleet.status === "loading"} onRetry={onRetry} />
 
       {healthError ? (
         <Notice kind="error" title="The control API is not answering">
           {healthError} Start it with <code>npm run control</code> in{" "}
-          <code>off-chain</code>, then retry.
+          <code>off-chain</code>, or <code>just frontend</code> from the root.
           <div className="notice-actions">
-            <button type="button" className="btn" onClick={onRetry}>
+            <button type="button" className="btn sm" onClick={onRetry}>
               Retry
             </button>
           </div>
         </Notice>
       ) : null}
 
-      {health ? (
-        <dl className="strip">
-          <div>
-            <dt>network</dt>
-            <dd>{health.network}</dd>
-          </div>
-          <div>
-            <dt>provider</dt>
-            <dd>{health.provider}</dd>
-          </div>
-          <div>
-            <dt>asset</dt>
-            <dd>{health.asset.name}</dd>
-          </div>
-          <div>
-            <dt>vaults here</dt>
-            <dd>{health.vaultCount}</dd>
-          </div>
-        </dl>
+      {fleet.status === "error" ? (
+        <Notice kind="error" title="The vault index could not be read">
+          {fleet.error}
+        </Notice>
       ) : null}
 
-      <VaultList list={list} onRefresh={load} />
-      <OpenByAddress />
+      <FleetStats fleet={fleet} />
+
+      {health ? (
+        <p className="hint">
+          Network {health.network}, provider{" "}
+          {health.provider === "devnet" ? "local devnet" : health.provider}, asset{" "}
+          {health.asset.name}. The index below is local; balances and spend state
+          are read from the chain.
+        </p>
+      ) : null}
+
+      {fleet.status === "ready" && fleet.vaults.length === 0 ? <EmptyState /> : null}
+
+      {fleet.vaults.length > 0 ? (
+        <div className="vault-cards stagger">
+          {fleet.vaults.map((entry) => (
+            <VaultCard key={entry.summary.address} entry={entry} />
+          ))}
+        </div>
+      ) : null}
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="card-title">How a payment gets refused</h2>
+          <span className="hint">the order the ledger checks them</span>
+        </div>
+        <div className="grid-3 stagger">
+          <div>
+            <div className="section-label">1 · Per payment</div>
+            <p className="card-sub">
+              A payment above the cap cannot be built. There is no transaction to
+              sign, not a failed one.
+            </p>
+          </div>
+          <div>
+            <div className="section-label">2 · This window</div>
+            <p className="card-sub">
+              The vault datum carries the accumulator. Spending past the budget
+              leaves the state inconsistent, so the script rejects it.
+            </p>
+          </div>
+          <div>
+            <div className="section-label">3 · This merchant</div>
+            <p className="card-sub">
+              Every output that is not the vault itself must be on the allowlist.
+              A compromised agent cannot pay an attacker.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

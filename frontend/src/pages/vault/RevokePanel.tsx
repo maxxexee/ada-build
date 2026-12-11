@@ -16,9 +16,9 @@ type RevokePanelProps = {
 
 function ClosedPanel() {
   return (
-    <section className="card">
+    <section className="card" id="close">
       <h2 className="card-title">Close vault</h2>
-      <p className="muted">
+      <p className="card-sub">
         This vault is closed. The NFT is burned, the balance is back with the
         admin, and the next agent payment fails because the vault no longer
         exists.
@@ -27,46 +27,72 @@ function ClosedPanel() {
   );
 }
 
-function CloseControls({
+function CloseAction({
   isAdmin,
-  confirming,
   busy,
-  onConfirm,
-  onCancel,
+  error,
   onClose,
 }: {
   isAdmin: boolean;
-  confirming: boolean;
   busy: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
+  error: string | null;
   onClose: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
+
   if (!confirming) {
     return (
-      <button type="button" className="btn danger" onClick={onConfirm} disabled={!isAdmin}>
-        Close the vault
-      </button>
+      <>
+        <button
+          type="button"
+          className="btn danger block"
+          onClick={() => setConfirming(true)}
+          disabled={!isAdmin}
+        >
+          Close the vault
+        </button>
+        {error ? <Notice kind="error">{error}</Notice> : null}
+      </>
     );
   }
+
   return (
     <div className="confirm">
       <p>Burn the vault NFT and sweep the balance now?</p>
-      <div className="card-actions">
-        <button type="button" className="btn" onClick={onCancel} disabled={busy}>
+      <div className="row">
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => setConfirming(false)}
+          disabled={busy}
+        >
           Keep it open
         </button>
-        <button type="button" className="btn danger" onClick={onClose} disabled={busy}>
-          {busy ? "closing" : "Sign and close"}
+        <button
+          type="button"
+          className="btn sm danger"
+          onClick={() => {
+            setConfirming(false);
+            onClose();
+          }}
+          disabled={busy}
+        >
+          {busy ? (
+            <>
+              <span className="spinner" /> closing
+            </>
+          ) : (
+            "Sign and close"
+          )}
         </button>
       </div>
+      {error ? <Notice kind="error">{error}</Notice> : null}
     </div>
   );
 }
 
 export function RevokePanel({ view, asset, onSettled }: RevokePanelProps) {
   const wallet = useWallet();
-  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
@@ -83,15 +109,17 @@ export function RevokePanel({ view, asset, onSettled }: RevokePanelProps) {
   if (view.status === "frozen" || closed) return <ClosedPanel />;
   if (!view.capabilities.revoke) {
     return (
-      <section className="card">
+      <section className="card" id="close">
         <h2 className="card-title">Close vault</h2>
-        <p className="muted">
+        <p className="card-sub">
           This instance did not create the vault, so it cannot build the close
           transaction.
         </p>
       </section>
     );
   }
+
+  const isAdmin = adminHash !== null && adminHash === view.admin?.keyHash;
 
   async function close() {
     if (!wallet.address) return;
@@ -102,7 +130,6 @@ export function RevokePanel({ view, asset, onSettled }: RevokePanelProps) {
       const signed = await wallet.sign(tx.cbor);
       await api.submit(signed, wallet.address);
       setClosed(true);
-      setConfirming(false);
       onSettled();
     } catch (failure) {
       setError(describeError(failure));
@@ -112,28 +139,30 @@ export function RevokePanel({ view, asset, onSettled }: RevokePanelProps) {
   }
 
   return (
-    <section className="card">
-      <h2 className="card-title">Close vault</h2>
-      <p className="muted">
-        Closing returns {amount(view.balance.usdm)} {asset} and{" "}
-        {amount(view.balance.ada)} ADA to the admin in one transaction. It cannot
-        be undone.
+    <section className="card" id="close">
+      <div className="card-head">
+        <h2 className="card-title">Close vault</h2>
+        <span className="tag">admin only</span>
+      </div>
+      <p className="card-sub">
+        Closing sweeps {amount(view.balance.usdm)} {asset} and{" "}
+        {amount(view.balance.ada)} ADA back to the admin in one transaction. The
+        agent key cannot do this, and it cannot be undone.
       </p>
-      {adminHash === null || adminHash !== view.admin?.keyHash ? (
+
+      {!isAdmin ? (
         <p className="hint">
           Connect the admin wallet to close this vault. Any other wallet is
           refused by the settings script.
         </p>
       ) : null}
-      <CloseControls
-        isAdmin={adminHash !== null && adminHash === view.admin?.keyHash}
-        confirming={confirming}
+
+      <CloseAction
+        isAdmin={isAdmin}
         busy={busy}
-        onConfirm={() => setConfirming(true)}
-        onCancel={() => setConfirming(false)}
+        error={error}
         onClose={() => void close()}
       />
-      {error ? <Notice kind="error">{error}</Notice> : null}
     </section>
   );
 }

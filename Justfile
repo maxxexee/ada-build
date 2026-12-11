@@ -37,6 +37,12 @@ test-integration:
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
+# Run the dashboard against the control API on one command. The API is a child
+# process, so Ctrl-C stops both. Needs off-chain/.env.local with a provider key
+# (BLOCKFROST_API_KEY) and USDM_POLICY_ID; see off-chain/.env.example.
+frontend:
+    @sh -c 'set -e; ( cd off-chain && npm run control ) & api=$!; trap "kill $api 2>/dev/null || true" EXIT INT TERM; cd frontend && npm run dev'
+
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.

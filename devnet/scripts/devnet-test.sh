@@ -194,3 +194,10 @@ for component in off-chain protocol; do
       just -f "../$component/Justfile" test
   fi
 done
+
+# The self-serve flow is the product: four creation steps, an agent payment, a
+# refused over-cap payment, a refused unlisted merchant, and a close that the
+# agent key cannot perform. It has to run on the graded devnet, not only by hand.
+echo "Running the Glasswing self-serve flow against the devnet ..."
+INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
+  npm --prefix ../off-chain run bridge:devnet
