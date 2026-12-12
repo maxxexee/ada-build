@@ -329,6 +329,8 @@ spender scripts. `409 vault_frozen` if already closed.
 Non-2xx bodies are `{ "error": "machine_code", "message": "human text" }`.
 
 - `400 invalid_request`
+- `429 rate_limited` (more than 120 requests a minute from one client address;
+  the `Retry-After` header says when the window resets)
 - `404 vault_not_found`
 - `409 vault_frozen` / `not_admin` / `previous_step_unconfirmed` / `stale_draft`
   / `asset_mismatch` / `retry_later` / `vault_predates_fee` (a draft stored

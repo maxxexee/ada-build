@@ -257,6 +257,8 @@ async function main(): Promise<void> {
     port: API_PORT,
     // A low threshold so the first spend sweeps, exercising the fee path.
     fee: { address: ctx.address, bps: 25, sweepMin: 3_000n },
+    // The e2e drives the API from Node, which sends no Origin header.
+    allowedOrigin: null,
   };
   const chain: AppChain = { provider: ctx.provider, network: ctx.network, env };
   const server = createApp(env, chain).listen(API_PORT);

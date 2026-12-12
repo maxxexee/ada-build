@@ -29,6 +29,12 @@ export type AppEnv = {
    * when the fee is switched off, which keeps a self-hosted instance free.
    */
   fee: { address: string | null; bps: number; sweepMin: bigint };
+  /**
+   * Origin allowed to call the API cross-origin. Null means same-origin only,
+   * which is the hosted layout: one server serves the site, the dashboard and
+   * the API. Set it only when the app runs on another origin.
+   */
+  allowedOrigin: string | null;
 };
 
 const DEFAULT_FEE_BPS = 25;
@@ -117,6 +123,7 @@ export function loadAppEnv(): AppEnv {
   }
 
   const fee = readFee(displayNetwork);
+  const allowedOrigin = readAllowedOrigin();
   const port = Number(process.env.PORT ?? 4000);
   const host = (process.env.HOST ?? "127.0.0.1").trim() || "127.0.0.1";
   return {
@@ -135,7 +142,24 @@ export function loadAppEnv(): AppEnv {
     host,
     port: Number.isSafeInteger(port) && port > 0 ? port : 4000,
     fee,
+    allowedOrigin,
   };
+}
+
+/**
+ * The API is served from the same origin as the dashboard, so cross-origin
+ * access is off unless an operator names one origin. A wildcard let any page
+ * call the build endpoints, which spend the provider quota.
+ */
+function readAllowedOrigin(): string | null {
+  const raw = (process.env.GLASSWING_ALLOWED_ORIGIN ?? "").trim();
+  if (raw === "") return null;
+  if (!/^https?:\/\/[^/]+$/.test(raw)) {
+    throw new Error(
+      "GLASSWING_ALLOWED_ORIGIN must be one http(s) origin, for example https://glasswing-live.brimble.app",
+    );
+  }
+  return raw;
 }
 
 /**
