@@ -397,7 +397,12 @@ async function main(): Promise<void> {
         perPaymentUsdm: "2.000000",
         dailyUsdm: "10.000000",
         windowHours: 24,
-        allowlist: [{ address: adminAddress, name: "Treasury" }],
+        allowlist: [
+          {
+            address: process.env.GLASSWING_DEMO_MERCHANT?.trim() || adminAddress,
+            name: "Merchant",
+          },
+        ],
       },
       depositUsdm: "20.000000",
     },

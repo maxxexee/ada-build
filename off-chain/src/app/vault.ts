@@ -405,8 +405,12 @@ async function handleDemoPay(
     throw new HttpError(502, "chain_unavailable", "The demo settings UTxO could not be read");
   }
 
+  // The seller is the first allowlist entry, which is the merchant a demo
+  // deployment configures. The agent address is only a fallback for the old
+  // vault whose allowlist held the fee address.
+  const payTo = draft.config.allowlist[0] ?? draft.agentAddress;
   const built = await buildSpend(chain, draft, state, settings, {
-    payTo: draft.agentAddress,
+    payTo,
     amount: DEMO_AMOUNT,
   });
   const wallet = new MeshWallet({
@@ -423,7 +427,7 @@ async function handleDemoPay(
       ? `${env.explorerBase}/transaction/${built.txHash}`
       : null,
     amountUsdm: formatUsdm(DEMO_AMOUNT),
-    payTo: draft.agentAddress,
+    payTo,
   });
 }
 
