@@ -334,7 +334,8 @@ Non-2xx bodies are `{ "error": "machine_code", "message": "human text" }`.
 - `404 vault_not_found`
 - `409 vault_frozen` / `not_admin` / `previous_step_unconfirmed` / `stale_draft`
   / `asset_mismatch` / `retry_later` / `vault_predates_fee` (a draft stored
-  before the settlement fee existed; create a new vault)
+  before the settlement fee existed; create a new vault) / `fee_terms_mismatch`
+  (the draft's fee terms differ from this instance's; request a new draft)
 - `422 per_payment_cap` / `daily_cap` / `insufficient_balance`
   / `merchant_not_allowed` / `asset_not_supported` / `policy_rejected`
 - `502 chain_rejected` / `chain_unavailable`

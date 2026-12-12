@@ -281,6 +281,22 @@ export function toVaultDraft(draft: DraftJson, env: AppEnv): VaultDraft {
       "This vault was created before the settlement fee and cannot be operated by this build",
     );
   }
+  // The client holds the draft, so the fee terms must be the ones this instance
+  // set. Without this, a caller can zero the fee before the create steps and the
+  // vault is built with a rate the operator never chose. Caps and the window are
+  // the user's choice; the fee is not.
+  const feeAddress = env.fee.address ?? draft.adminAddress;
+  if (
+    draft.feeBps !== env.fee.bps ||
+    draft.feeAddress !== feeAddress ||
+    draft.sweepMin !== env.fee.sweepMin.toString()
+  ) {
+    throw new HttpError(
+      409,
+      "fee_terms_mismatch",
+      "This draft was created with different fee terms than this instance charges",
+    );
+  }
   return {
     adminAddress: draft.adminAddress,
     adminKeyHash,
