@@ -50,18 +50,70 @@ function mountStatic(app: Express): void {
   }
 }
 
+/**
+ * One minute window for the API request budget. Build endpoints call the chain
+ * provider, so an open loop drains a metered port. Health checks stay far below
+ * the limit at any sensible probe interval.
+ */
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 120;
+const RATE_MAX_ENTRIES = 10_000;
+
+type RateEntry = { count: number; resetAt: number };
+
+function pruneExpired(hits: Map<string, RateEntry>, now: number): void {
+  for (const [key, entry] of hits) {
+    if (now >= entry.resetAt) hits.delete(key);
+  }
+}
+
+/** Per client address request budget. Resets lazily, never grows unbounded. */
+function rateLimit(hits: Map<string, RateEntry>) {
+  return (request: Request, response: Response, next: NextFunction): void => {
+    const now = Date.now();
+    const key = request.ip ?? request.socket.remoteAddress ?? "unknown";
+    const entry = hits.get(key);
+    if (entry === undefined || now >= entry.resetAt) {
+      if (hits.size >= RATE_MAX_ENTRIES) pruneExpired(hits, now);
+      hits.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
+      next();
+      return;
+    }
+    entry.count += 1;
+    if (entry.count > RATE_MAX_REQUESTS) {
+      const retrySeconds = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+      response.set("Retry-After", String(retrySeconds));
+      response.status(429).json({ error: "rate_limited" });
+      return;
+    }
+    next();
+  };
+}
+
+/** CORS is off by default: the dashboard and the API share one origin. */
+function applyCors(env: AppEnv, request: Request, response: Response): void {
+  const origin = request.header("origin");
+  if (env.allowedOrigin !== null && origin === env.allowedOrigin) {
+    response.set("Access-Control-Allow-Origin", env.allowedOrigin);
+    response.set("Vary", "Origin");
+  }
+  response.set("Access-Control-Allow-Headers", "Content-Type");
+  response.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+}
+
 export function createApp(env: AppEnv, chain: AppChain): Express {
   const app = express();
+  // One proxy hop in front of the container, which appends the client address.
+  app.set("trust proxy", 1);
   app.use((request, response, next) => {
-    response.set("Access-Control-Allow-Origin", "*");
-    response.set("Access-Control-Allow-Headers", "Content-Type");
-    response.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    applyCors(env, request, response);
     if (request.method === "OPTIONS") {
       response.sendStatus(204);
       return;
     }
     next();
   });
+  app.use("/api", rateLimit(new Map()));
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_request, response) => {

@@ -590,9 +590,10 @@ and there is no transaction to submit. That is the point.
   cannot build a spend or a close for it.
 - Activity needs the provider's address transaction history. If the provider
   cannot serve it, the endpoint returns `502 chain_unavailable`.
-- There is no auth on the control API and CORS is open. It is a localhost
-  server, not a hosted service. Vault policy parameters live in a local JSON
-  index (`.data/vaults.json`); the money and spend state are always on chain.
+- There is no auth on the control API. CORS is off unless
+  `GLASSWING_ALLOWED_ORIGIN` names an origin, and `/api` allows 120 requests a
+  minute per client address. Vault policy parameters live in a local JSON index
+  (`.data/vaults.json`); the money and spend state are always on chain.
 - No refunds, no escrow, no dispute path. The merchant is paid on inclusion.
 
 ## Repository layout
