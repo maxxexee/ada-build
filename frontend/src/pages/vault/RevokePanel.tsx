@@ -4,6 +4,7 @@ import { api } from "../../api/client.js";
 import type { VaultView } from "../../api/types.js";
 import { describeError } from "../../lib/errors.js";
 import { amount } from "../../lib/format.js";
+import { submissionOf } from "../../lib/tx.js";
 import { Notice } from "../../ui/Notice.js";
 import { keyHashOf } from "../../wallet/cip30.js";
 import { useWallet } from "../../wallet/context.js";
@@ -129,7 +130,8 @@ export function RevokePanel({ view, asset, onSettled }: RevokePanelProps) {
     try {
       const { tx } = await api.revoke(view.address, wallet.address);
       const signed = await wallet.sign(tx.cbor);
-      await api.submit(signed, wallet.address);
+      const submission = submissionOf(tx.cbor, signed);
+      await api.submit(submission.cbor, wallet.address, true, submission.witnesses);
       setClosed(true);
       onSettled();
     } catch (failure) {

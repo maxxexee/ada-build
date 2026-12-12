@@ -130,6 +130,12 @@ Step order and what each does:
 is confirmed by watching that address for the transaction's output; otherwise the
 transaction endpoint is polled. Confirmation waits up to 90 seconds.
 
+`witnesses` is optional and holds signed witness sets. CIP-30 `signTx` returns a
+witness set, and wallets disagree on the shape: some return it bare, others return
+the whole signed transaction. A client that got a bare witness set sends the
+unsigned transaction in `cbor` plus the set in `witnesses`, and the server merges
+them before it submits.
+
 `"wait": false` returns as soon as the node accepts the bytes, with
 `"confirmed": false` — but only when the server runs with
 `GLASSWING_FAST_CREATE=1`. Off by default: a step built on an unconfirmed

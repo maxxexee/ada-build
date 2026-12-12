@@ -1,4 +1,4 @@
-import { resolveTxHash, type BuiltTx, type UTxO } from "@meshsdk/core";
+import { addWitnesses, resolveTxHash, type BuiltTx, type UTxO } from "@meshsdk/core";
 import type { Express, Request, Response } from "express";
 
 import {
@@ -298,9 +298,25 @@ async function handleSubmit(
     }
     address = body.address;
   }
-  const txHash = resolveTxHash(cbor);
+  // CIP-30 returns a witness set, not a signed transaction. Wallets disagree:
+  // some return the full transaction, others the bare witness set. The client
+  // sends the unsigned transaction plus any witness sets it got.
+  const witnesses = body.witnesses;
+  if (witnesses !== undefined) {
+    if (
+      !Array.isArray(witnesses) ||
+      witnesses.some((entry) => typeof entry !== "string" || !/^[0-9a-f]+$/i.test(entry))
+    ) {
+      throw new HttpError(400, "invalid_request", "witnesses must be hex encoded sets");
+    }
+  }
+  const signed =
+    Array.isArray(witnesses) && witnesses.length > 0
+      ? await addWitnesses(cbor, ...(witnesses as string[]))
+      : cbor;
+  const txHash = resolveTxHash(signed);
   try {
-    await chain.provider.submitTx(cbor);
+    await chain.provider.submitTx(signed);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new HttpError(502, "chain_rejected", message.slice(0, 300));

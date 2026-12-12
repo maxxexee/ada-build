@@ -1,6 +1,7 @@
 import { api, ApiError } from "../../api/client.js";
 import type { CreateStepName, CreateStepResult } from "../../api/types.js";
 import { describeError } from "../../lib/errors.js";
+import { submissionOf } from "../../lib/tx.js";
 import { CONFIRM_ATTEMPTS, CONFIRM_DELAY_MS, CREATE_STEPS, type StepStatus } from "./steps.js";
 
 export type RunResult = {
@@ -79,7 +80,8 @@ export async function runCreateSteps(input: RunInput): Promise<RunResult> {
         input.onAddress(address);
       }
       const signed = await input.sign(built.tx.cbor);
-      await api.submit(signed, input.admin, false);
+      const submission = submissionOf(built.tx.cbor, signed);
+      await api.submit(submission.cbor, input.admin, false, submission.witnesses);
       lastTx = built.tx.hash;
       input.onStep(index, "done");
     }
