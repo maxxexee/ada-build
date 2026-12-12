@@ -24,6 +24,7 @@ RUN cd off-chain && npm ci --omit=dev
 COPY --from=build /src/off-chain/dist off-chain/dist
 COPY --from=build /src/frontend/dist frontend/dist
 COPY --from=build /src/site site
+COPY --from=build /src/deployments deployments
 
 WORKDIR /app/off-chain
 
