@@ -201,3 +201,10 @@ done
 echo "Running the Glasswing self-serve flow against the devnet ..."
 INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
   npm --prefix ../off-chain run bridge:devnet
+
+# The HTTP path the dashboard uses: four create calls, an x402 purchase with
+# the fee swept, both policy refusals, activity read from chain, and revoke.
+# It mints its own test asset, so it does not depend on the run above.
+echo "Running the control API e2e against the devnet ..."
+INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
+  npm --prefix ../off-chain run e2e:api
