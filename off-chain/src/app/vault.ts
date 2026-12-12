@@ -419,7 +419,20 @@ async function handleDemoPay(
   });
   await wallet.init();
   const signed = await wallet.signTx(built.cbor, false);
-  await chain.provider.submitTx(signed);
+  // The builder opens the validity window at the next slot, so a submit that
+  // lands a few seconds early is rejected. Retry inside the window.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await chain.provider.submitTx(signed);
+      break;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes("OutsideValidityIntervalUTxO") || attempt >= 3) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+    }
+  }
 
   response.json({
     txHash: built.txHash,
