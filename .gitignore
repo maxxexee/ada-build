@@ -34,3 +34,6 @@ devnet/yaci-cli.history
 logs/
 yaci-cli.history
 on-chain/plutus.json
+
+# Demeter agent credentials
+.env.demeter

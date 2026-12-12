@@ -60,7 +60,7 @@ function required(name: string, missing: string[]): string {
 }
 
 function demeterUrl(network: PublicNetwork, apiKey: string): string {
-  return `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
+  return `https://${apiKey}.cardano-${network}.blockfrost-m1.dmtr.host/api/v0`;
 }
 
 export function loadAppEnv(): AppEnv {

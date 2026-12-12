@@ -1,0 +1,21 @@
+#:schema https://brimble.io/schema/brimble.json
+
+[services.glasswing-live]
+type = "web"
+
+[services.glasswing-live.build]
+dockerfile = "Dockerfile"
+
+[services.glasswing-live.deploy]
+port = 8080
+health = "/api/health"
+
+[services.glasswing-live.env]
+CARDANO_NETWORK = "preprod"
+HOST = "0.0.0.0"
+USDM_POLICY_ID = "e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9"
+USDM_ASSET_NAME = "0014df10745553444d"
+GLASSWING_DATA_DIR = "/data"
+
+[services.glasswing-live.secrets]
+required = ["DEMETER_API_KEY"]

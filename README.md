@@ -267,6 +267,11 @@ npm run control
 The policy id and asset name above are preprod tUSDM, Moneta's test
 stablecoin, minted from <https://tusdm.moneta.global>.
 
+A Demeter Blockfrost port also works. Set `DEMETER_API_KEY` to the port key,
+not the project key. The project key creates ports; it cannot read chain data.
+The API sends the port key in the host name, at
+`https://<port-key>.cardano-preprod.blockfrost-m1.dmtr.host/api/v0`.
+
 ### Preprod deployment
 
 The validators are live on preprod and the vault is funded with 20 tUSDM. Every
