@@ -92,6 +92,7 @@ export function DemoVaultPage() {
   const [pay, setPay] = useState<DemoPay>({ state: "idle" });
   const [view, setView] = useState<VaultView>(DEMO_VAULT);
   const [payments, setPayments] = useState<PaymentRow[]>(DEMO_PAYMENTS);
+  const outCount = payments.filter((row) => row.direction === "out").length;
 
   async function refresh(): Promise<void> {
     const [vaultReply, rowsReply] = await Promise.all([
@@ -185,10 +186,11 @@ export function DemoVaultPage() {
       </header>
 
       <Notice kind="info" title="Funded preprod vault">
-        This page shows the funded judge vault on Cardano preprod. The balance and
-        policy come from the deployment. Open the explorer for live state. The
-        button pays 1.5 USDM to an allowlisted address and returns the real
-        transaction. To create your own vault, sign in with a wallet.
+        This page shows the funded judge vault on Cardano preprod. The balance,
+        the caps and the activity are read from the vault address. Open the
+        explorer for the same state. The button pays 1.5 USDM to an allowlisted
+        address and returns the real transaction. To create your own vault, sign
+        in with a wallet.
       </Notice>
 
       {pay.state === "done" ? (
@@ -215,7 +217,7 @@ export function DemoVaultPage() {
           <div className="card-head">
             <h2 className="card-title">Spend against limits</h2>
             <span className="hint">
-              {payments.filter((row) => row.direction === "out").length} payments
+              {outCount} payment{outCount === 1 ? "" : "s"}
             </span>
           </div>
           <SpendChart
