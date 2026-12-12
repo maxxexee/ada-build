@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="280" viewBox="0 0 1280 280" role="img" aria-label="Glasswing, a spending account for AI agents on Cardano">
+  <defs>
+    <radialGradient id="glow" cx="16%" cy="10%" r="85%">
+      <stop offset="0%" stop-color="#0B38E8" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#0B38E8" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0D152E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1280" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B38E8"/>
+      <stop offset="55%" stop-color="#0B38E8" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#0B38E8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="280" fill="#0D152E"/>
+  <rect width="1280" height="280" fill="url(#glow)"/>
+  <rect width="1280" height="3" fill="url(#edge)"/>
+
+  <g transform="translate(84 82) scale(3.4)" fill="#FFFFFF" fill-opacity="0.10" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M16 15C10 4 2 5 3 12C3.8 17 10 19 16 16Z"/>
+    <path d="M16 15C22 4 30 5 29 12C28.2 17 22 19 16 16Z"/>
+    <path d="M16 16C11 17 6 22 8.5 27C11 29.5 15 23 16 17Z"/>
+    <path d="M16 16C21 17 26 22 23.5 27C21 29.5 17 23 16 17Z"/>
+    <path d="M16 10V25" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <text x="216" y="146" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="58" font-weight="600" letter-spacing="9" fill="#FFFFFF">GLASSWING</text>
+  <text x="219" y="186" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="17" fill="#A9B8D6">A spending account for AI agents on Cardano</text>
+
+  <g font-family="Menlo, Consolas, 'Courier New', monospace" font-size="11" letter-spacing="1.6" fill="#7E93BC">
+    <text x="219" y="228">CARDANO</text>
+    <circle cx="288" cy="224" r="2" fill="#0B38E8"/>
+    <text x="303" y="228">PREPROD</text>
+    <circle cx="372" cy="224" r="2" fill="#0B38E8"/>
+    <text x="387" y="228">x402</text>
+    <circle cx="430" cy="224" r="2" fill="#0B38E8"/>
+    <text x="445" y="228">APACHE-2.0</text>
+  </g>
+
+  <line x1="840" y1="88" x2="840" y2="204" stroke="#FFFFFF" stroke-opacity="0.10"/>
+
+  <g font-family="Menlo, Consolas, 'Courier New', monospace" font-size="12" fill="#8FA6CE">
+    <text x="880" y="116">per_payment<tspan fill="#FFFFFF" fill-opacity="0.85">  2.00 USDM</tspan></text>
+    <text x="880" y="142">per_window<tspan fill="#FFFFFF" fill-opacity="0.85">  10.00 USDM</tspan></text>
+    <text x="880" y="168">over_cap<tspan fill="#6EE7B7">     refuse</tspan></text>
+    <text x="880" y="194">new_payee<tspan fill="#6EE7B7">    refuse</tspan></text>
+  </g>
+
+  <text x="880" y="236" font-family="Menlo, Consolas, 'Courier New', monospace" font-size="10.5" letter-spacing="1.4" fill="#5C7099">THE SCRIPT IS THE AUTHORITY</text>
+</svg>

@@ -1,6 +1,109 @@
-# Glasswing
+<p align="center">
+  <img src="docs/brand/banner.svg" alt="Glasswing, a spending account for AI agents on Cardano" width="100%">
+</p>
 
-A spending account for AI agents on Cardano.
+<p align="center">
+  <a href="https://glasswing-live.brimble.app/app/"><b>Live app</b></a> ·
+  <a href="https://glasswing-live.brimble.app/app/#/demo">Judge vault</a> ·
+  <a href="https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c">Explorer</a> ·
+  <a href="https://glasswing-live.brimble.app/api/health">API health</a> ·
+  <a href="#judge-quick-start">Start here</a>
+</p>
+
+## Judge quick start
+
+Every link below opens without a wallet, a key or an install. The app runs on
+Cardano preprod with test funds.
+
+| Open | What it is | What you should see |
+| --- | --- | --- |
+| **[Live app](https://glasswing-live.brimble.app/app/)** | The hosted dashboard on preprod | The dashboard, with the judge vault one click away |
+| **[Judge vault](https://glasswing-live.brimble.app/app/#/demo)** | The funded vault, read only | 20 tUSDM, 33.5 ADA, the caps and the activity |
+| **[Explorer](https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c)** | The same address on Cardanoscan | The vault NFT and the tUSDM holding |
+| **[API health](https://glasswing-live.brimble.app/api/health)** | The live control API | `ok: true`, `preprod`, the USDM unit, the fee |
+
+| Marketing site | Judge vault |
+| --- | --- |
+| [<img src="docs/screenshots/landing.png" width="100%" alt="Glasswing marketing site">](https://glasswing.brimble.app/) | [<img src="docs/screenshots/app.png" width="100%" alt="Judge vault dashboard">](https://glasswing-live.brimble.app/app/#/demo) |
+
+### The 60 second proof
+
+1. Open the judge vault. The balance is read from the vault address, not from a
+database. The explorer link shows the same NFT and holding.
+2. Read the policy panel. 2 USDM per payment, 10 USDM per 24 hours, one
+allowlisted payee. These are script parameters, not settings you can edit in
+the UI.
+3. Open [`glasswing_policy.ak`](on-chain/validators/glasswing_policy.ak). Every
+spend must pass the per payment cap, the period cap and the exact datum
+transition, or the transaction cannot be built.
+4. Read the [threat model](#threat-model) and the
+[verified checks](#what-has-been-verified).
+5. Read [what is not done yet](#what-is-not-done-yet). It is short and honest.
+
+### What is live now
+
+| Field | Value |
+| --- | --- |
+| Network | Cardano preprod |
+| Judge vault | `addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c` |
+| Admin (owner) | `addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h` |
+| Agent | `addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt` |
+| Vault NFT policy | `2a125261c4e99648e4cdf9fd53f8a5ee10b710611006b0a25869b322` |
+| Policy script | `ef46d2bbeee64e94c7ea4c6202c673290a42225204952a49c1e30de8` |
+| Settings policy | `a4cbd52c02a9e2c0eb634a69d67e753f912d5cadd9da11859bf77353` |
+| Allowlist script | `f41c8afc194289d90e3442e9d1fd9e80582a92b24829d9dd06d1d1bf` |
+| Fee cap script | `5a7ee91be98ad74d5a02243160e278a07c6cbcf0825ebcb332882fd2` |
+| Allowlisted payee | `Treasury`, the admin address |
+| Balance | 20.00 tUSDM and 33.50 ADA, read from chain |
+| Deployment file | [`deployments/preprod.json`](deployments/preprod.json) |
+
+### Check it without trusting this page
+
+```bash
+git clone https://github.com/maxxexee/ada-build.git
+cd ada-build
+just build            # 7 validators, no Aiken warnings
+just test-on-chain    # 32 inline checks
+cd off-chain && npm ci && npm test   # 5 derivation tests
+```
+
+`just test` goes further: it starts a throwaway Yaci DevKit devnet, runs the
+four step create, a spend, both refusals and a close, then the HTTP flow with an
+x402 purchase and a revoke. See [Run it](#run-it).
+
+### Read the code in this order
+
+| File | Why it matters |
+| --- | --- |
+| [`glasswing_policy.ak`](on-chain/validators/glasswing_policy.ak) | The spending rule, with its 27 inline tests |
+| [The policy validator](#the-policy-validator) | How each check maps to a spend |
+| [Threat model](#threat-model) | Each attacker and the check that stops it |
+| [What has been verified](#what-has-been-verified) | The flows that ran, and where |
+| [`deployments/preprod.json`](deployments/preprod.json) | The addresses above, as deployed |
+| [`HANDOFF.md`](HANDOFF.md) | State of the build, gaps first |
+
+<details>
+<summary><b>Contents</b></summary>
+
+- [Judge quick start](#judge-quick-start)
+- [What it is](#what-it-is)
+- [What you get](#what-you-get)
+- [Why it is built this way](#why-it-is-built-this-way)
+- [Commercial model](#commercial-model)
+- [Where this goes next](#where-this-goes-next)
+- [Run it](#run-it)
+- [The technical part](#the-technical-part)
+  - [Architecture](#architecture)
+  - [The policy validator](#the-policy-validator)
+  - [Threat model](#threat-model)
+  - [What has been verified](#what-has-been-verified)
+  - [What is not done yet](#what-is-not-done-yet)
+- [Repository layout](#repository-layout)
+- [Built with](#built-with)
+
+</details>
+
+## What it is
 
 You put money in. You set the rules: how much a single payment can be, how much
 can leave in a day, and who is allowed to be paid. Your agent gets a key and
@@ -633,3 +736,5 @@ Upstream is Apache-2.0. This repository is Apache-2.0 too; see [LICENSE](LICENSE
 ## Team
 
 Built by Maxx.
+
+<p align="right"><a href="#judge-quick-start">Back to the judge start</a></p>
