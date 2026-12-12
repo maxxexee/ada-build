@@ -359,10 +359,10 @@ container. `GLASSWING_DATA_DIR` moves the vault index to a mounted volume, so it
 survives a restart. `Dockerfile` and `fly.toml` build this into one image; they
 need a Fly login and are not deployed yet.
 
-The hosted build at <https://glasswing.brimble.app> is a static demo. Open
-`/app/#/demo` for the funded read-only judge vault. Live preprod vaults need the
-control API running locally (`just frontend`) with `BLOCKFROST_API_KEY` and the
-preprod USDM values above.
+The full app runs at <https://glasswing-live.brimble.app> with the preprod API.
+Open `/app/#/demo` for the funded read-only judge vault. The marketing site at
+<https://glasswing.brimble.app> is static and links to the live app for sign-in.
+The API can also run locally with `just frontend`.
 
 What the screens do:
 
