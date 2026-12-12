@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { PaymentRow, VaultView } from "../api/types.js";
 import { Address } from "../ui/Address.js";
@@ -70,6 +70,35 @@ type DemoPay = {
 
 export function DemoVaultPage() {
   const [pay, setPay] = useState<DemoPay>({ state: "idle" });
+  const [view, setView] = useState<VaultView>(DEMO_VAULT);
+  const [payments, setPayments] = useState<PaymentRow[]>(DEMO_PAYMENTS);
+
+  async function refresh(): Promise<void> {
+    const [vaultReply, rowsReply] = await Promise.all([
+      fetch(`/api/vaults/${DEMO_VAULT.address}`),
+      fetch(`/api/vaults/${DEMO_VAULT.address}/payments`),
+    ]);
+    if (vaultReply.ok) {
+      const live = (await vaultReply.json()) as Partial<VaultView>;
+      setView({
+        ...DEMO_VAULT,
+        ...live,
+        admin: live.admin ?? DEMO_VAULT.admin,
+        agent: live.agent ?? DEMO_VAULT.agent,
+        policy: live.policy ?? DEMO_VAULT.policy,
+        spend: live.spend ?? DEMO_VAULT.spend,
+        balance: live.balance ?? DEMO_VAULT.balance,
+      });
+    }
+    if (rowsReply.ok) {
+      const rows = (await rowsReply.json()) as { payments?: PaymentRow[] };
+      if (rows.payments) setPayments(rows.payments);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+  }, []);
 
   async function runDemo(): Promise<void> {
     setPay({ state: "busy" });
@@ -89,6 +118,7 @@ export function DemoVaultPage() {
         return;
       }
       setPay({ state: "done", txHash: body.txHash, explorerUrl: body.explorerUrl });
+      void refresh();
     } catch (error) {
       setPay({
         state: "error",
@@ -158,7 +188,7 @@ export function DemoVaultPage() {
         </Notice>
       ) : null}
 
-      <VaultStats view={DEMO_VAULT} asset="USDM" />
+      <VaultStats view={view} asset="USDM" />
 
       <div className="split">
         <section className="card">
@@ -167,23 +197,23 @@ export function DemoVaultPage() {
             <span className="hint">no payments yet</span>
           </div>
           <SpendChart
-            payments={DEMO_PAYMENTS}
-            perPaymentCap={DEMO_VAULT.policy?.perPaymentUsdm ?? null}
+            payments={payments}
+            perPaymentCap={view.policy?.perPaymentUsdm ?? null}
             asset="USDM"
           />
         </section>
 
         <PolicyPanel
-          policy={DEMO_VAULT.policy}
+          policy={view.policy}
           asset="USDM"
-          adminHash={DEMO_VAULT.admin?.keyHash ?? null}
-          agentHash={DEMO_VAULT.agent?.keyHash ?? null}
+          adminHash={view.admin?.keyHash ?? null}
+          agentHash={view.agent?.keyHash ?? null}
         />
       </div>
 
       <div className="vault-layout">
         <div className="column">
-          <ActivityTable payments={DEMO_PAYMENTS} asset="USDM" error={null} />
+          <ActivityTable payments={payments} asset="USDM" error={null} />
         </div>
 
         <aside className="column">
@@ -193,15 +223,18 @@ export function DemoVaultPage() {
               <span className="tag">disabled</span>
             </div>
             <p className="card-sub">
-              This judge vault is read-only. Sign in to create and operate your
-              own vault.
+              The button in the header pays 1.5 USDM from this vault with a demo
+              key. The vault caps apply to every payment. Sign in to create and
+              operate your own vault.
             </p>
             <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-              <button type="button" className="btn sm" disabled>
-                Run agent
-              </button>
-              <button type="button" className="btn sm" disabled>
-                Close vault
+              <button
+                type="button"
+                className="btn sm primary"
+                onClick={() => void runDemo()}
+                disabled={pay.state === "busy"}
+              >
+                {pay.state === "busy" ? "Paying..." : "Pay 1.5 USDM"}
               </button>
             </div>
           </section>
