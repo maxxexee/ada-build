@@ -89,7 +89,7 @@
     }
 
     .wallet-row:focus-visible,
-    .demo-card:focus-visible,
+    .demo-button:focus-visible,
     .text-button:focus-visible,
     .primary-button:focus-visible {
       outline: 2px solid #0B38E8;
@@ -101,21 +101,29 @@
     .wallet-tag { color: #5A6582; }
     .wallet-tag[data-detected="true"] { color: #0B38E8; }
 
-    .demo-card {
-      display: flex;
+    .demo-button {
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
-      width: 100%;
-      padding: 12px;
-      background: #fff;
-      border: 1px solid rgba(11, 56, 232, 0.22);
-      border-radius: 12px;
-      text-align: left;
-      transition: border-color 0.18s ease, background-color 0.18s ease;
+      justify-content: center;
+      height: 30px;
+      padding: 0 11px;
+      border: 1px solid #DBE3F0;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #FFFFFF 0%, #F2F6FC 100%);
+      box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(15, 23, 42, 0.04);
+      color: #0D152E;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
       cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.16s ease, border-color 0.16s ease;
     }
 
-    .demo-card:hover { border-color: rgba(11, 56, 232, 0.5); background: rgba(11, 56, 232, 0.03); }
+    .demo-button:hover {
+      transform: translateY(-1px);
+      border-color: #CBD5E1;
+      box-shadow: inset 0 1px 0 #FFFFFF, 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
 
     .primary-button {
       display: inline-flex;
@@ -137,20 +145,27 @@
     .connect-button {
       display: inline-flex;
       align-items: center;
-      gap: 9px;
-      height: 44px;
-      padding: 0 16px;
-      border: 1px solid #0B38E8;
-      border-radius: 10px;
-      background: #0B38E8;
-      color: #fff;
-      font-size: 13px;
+      justify-content: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 11px;
+      border: 1px solid #3266C9;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #5A94F4 0%, #3B74DC 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 2px 6px rgba(37, 99, 235, 0.2);
+      color: #FFFFFF;
+      font-size: 12px;
       font-weight: 600;
-      transition: background-color 0.18s ease, box-shadow 0.18s ease;
+      white-space: nowrap;
+      transition: transform 0.14s ease, box-shadow 0.16s ease, background 0.16s ease;
       cursor: pointer;
     }
 
-    .connect-button:hover { background: #0624A8; }
+    .connect-button:hover {
+      transform: translateY(-1px);
+      background: linear-gradient(180deg, #669EF7 0%, #447DE3 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.58), 0 6px 16px rgba(59, 91, 253, 0.28);
+    }
 
     .connect-button:focus-visible { outline: 2px solid #0B38E8; outline-offset: 2px; }
 
@@ -231,12 +246,7 @@
           </p>
 
           <button type="button" id="wallet-open" class="connect-button mt-8" aria-haspopup="dialog" aria-controls="wallet-modal">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <rect x="3" y="7" width="17" height="11" rx="2.5"></rect>
-              <path d="M6 7V6a2 2 0 0 1 2-2h9" stroke-linecap="round"></path>
-              <circle cx="16.5" cy="12.5" r="1.1" fill="currentColor" stroke="none"></circle>
-            </svg>
-            <span class="flex-1 text-left">Connect wallet</span>
+            Connect wallet
           </button>
 
           <div class="my-5 flex items-center gap-3">
@@ -245,16 +255,12 @@
             <span class="h-px flex-1 bg-ink/10"></span>
           </div>
 
-          <button type="button" id="demo-open" class="demo-card">
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-royal/15 bg-royal/5 text-royal">
-              <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.7c0-.6.7-1 1.2-.7l7 5.3c.4.3.4.9 0 1.2l-7 5.3c-.5.4-1.2 0-1.2-.6V2.7z"/></svg>
-            </span>
-            <span class="flex-1">
-              <span class="block text-[13px] font-semibold text-ink">Open the dashboard</span>
-              <span class="mt-0.5 block text-[11px] leading-relaxed text-ink-muted">No sign-up. Connect in the app. Your vaults only.</span>
-            </span>
-            <span class="text-royal" aria-hidden="true">&rarr;</span>
+          <button type="button" id="demo-open" class="demo-button">
+            Open demo vault
           </button>
+          <p class="mt-2 text-[11px] leading-relaxed text-ink-muted">
+            Read-only sample data. No wallet needed.
+          </p>
 
           <div class="mt-7 flex items-start gap-2 border-t border-ink/10 pt-5">
             <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -638,6 +644,10 @@
       window.location.assign('/app/');
     }
 
+    function openDemo() {
+      window.location.assign('/app/#/demo');
+    }
+
     document.querySelectorAll('[data-wallet]').forEach((row) => {
       row.addEventListener('click', () => {
         if (busy) return;
@@ -646,7 +656,7 @@
       });
     });
 
-    document.getElementById('demo-open').addEventListener('click', openApp);
+    document.getElementById('demo-open').addEventListener('click', openDemo);
     document.getElementById('open-console').addEventListener('click', openApp);
     document.getElementById('disconnect').addEventListener('click', disconnect);
 

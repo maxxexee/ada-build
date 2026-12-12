@@ -52,10 +52,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const raw = await response.text();
   let body: unknown = null;
-  try {
-    body = raw === "" ? null : JSON.parse(raw);
-  } catch {
-    body = { message: raw.slice(0, 200) };
+  if (raw !== "") {
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      throw new ApiError(
+        response.status,
+        "bad_response",
+        "The API returned a non-JSON response. Check that the control API is running.",
+      );
+    }
   }
   if (!response.ok) {
     const { code, message } = readMessage(body, response.status);

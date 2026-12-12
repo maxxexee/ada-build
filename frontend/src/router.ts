@@ -5,11 +5,13 @@ import { useEffect, useState } from "react";
 export type Route =
   | { name: "vaults" }
   | { name: "create" }
+  | { name: "demo" }
   | { name: "vault"; address: string };
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "").replace(/\/$/, "");
   if (path === "new") return { name: "create" };
+  if (path === "demo") return { name: "demo" };
   if (path.startsWith("vault/")) {
     return { name: "vault", address: decodeURIComponent(path.slice("vault/".length)) };
   }

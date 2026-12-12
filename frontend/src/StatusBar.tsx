@@ -9,6 +9,7 @@ type StatusBarProps = {
   healthError: string | null;
   onRetryHealth: () => void;
   vaultCount: number | null;
+  demo?: boolean;
 };
 
 function ApiChip({ health, healthError, onRetryHealth }: Omit<StatusBarProps, "vaultCount">) {
@@ -103,6 +104,29 @@ function providerLabel(health: Health | null): string {
 
 export function StatusBar(props: StatusBarProps) {
   const { health, vaultCount } = props;
+
+  if (props.demo) {
+    return (
+      <header className="statusbar">
+        <div className="statusbar-left">
+          <span className="chip good">
+            <span className="live-dot" />
+            Demo mode
+          </span>
+        </div>
+        <div className="statusbar-center">
+          <span className="chip">Sample data</span>
+          <span className="chip">Read only</span>
+        </div>
+        <div className="statusbar-right">
+          <a className="btn sm" href="/signin.html">
+            Sign in
+          </a>
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="statusbar">
       <div className="statusbar-left">

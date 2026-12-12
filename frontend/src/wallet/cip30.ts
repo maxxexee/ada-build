@@ -1,5 +1,6 @@
-import { Address } from "@emurgo/cardano-serialization-lib-browser";
-import { hexToBytes } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+
+import { decodeBech32, encodeBech32 } from "./bech32.js";
 
 /**
  * A minimal CIP-30 client. The admin key never leaves the wallet extension:
@@ -57,14 +58,25 @@ export function walletOptions(): WalletOption[] {
 function firstAddress(addresses: string[]): string | null {
   const encoded = addresses.find((value) => value.trim() !== "");
   if (!encoded) return null;
-  return Address.from_bytes(hexToBytes(encoded.replace(/^0x/, ""))).to_bech32();
+  const bytes = hexToBytes(encoded.replace(/^0x/, ""));
+  if (bytes.length !== 29 && bytes.length !== 57) return null;
+  const header = bytes[0];
+  if (header === undefined) return null;
+  const network = header & 0x0f;
+  return encodeBech32(network === 1 ? "addr" : "addr_test", bytes);
 }
 
 /** The hash the API compares against the vault's recorded admin. */
 export function keyHashOf(address: string): string {
-  const hash = Address.from_bech32(address).payment_cred()?.to_keyhash();
-  if (!hash) throw new WalletError("The connected wallet is not a key address");
-  return hash.to_hex();
+  const { bytes } = decodeBech32(address);
+  const header = bytes[0];
+  if (header === undefined) throw new WalletError("The connected wallet is not a key address");
+  const type = header >> 4;
+  const isKey = type === 0 || type === 2 || type === 4 || type === 6 || type === 14;
+  if (!isKey || bytes.length < 29) {
+    throw new WalletError("The connected wallet is not a key address");
+  }
+  return bytesToHex(bytes.subarray(1, 29));
 }
 
 export async function connectWallet(id: string): Promise<WalletConnection> {

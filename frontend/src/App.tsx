@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
 import { api } from "./api/client.js";
 import type { Health } from "./api/types.js";
 import { useFleet } from "./fleet/useFleet.js";
-import { CreatePage } from "./pages/CreatePage.js";
-import { VaultPage } from "./pages/VaultPage.js";
+import { DemoVaultPage } from "./pages/DemoVaultPage.js";
 import { VaultsPage } from "./pages/VaultsPage.js";
+
+// The create wizard and the vault console carry the wallet signing library.
+// Keep it out of the first load, so the overview and the demo open fast.
+const CreatePage = lazy(() =>
+  import("./pages/CreatePage.js").then((module) => ({ default: module.CreatePage })),
+);
+const VaultPage = lazy(() =>
+  import("./pages/VaultPage.js").then((module) => ({ default: module.VaultPage })),
+);
 import { useRoute } from "./router.js";
 import { Sidebar } from "./Sidebar.js";
 import { StatusBar } from "./StatusBar.js";
@@ -20,6 +28,7 @@ type RouteViewProps = {
 
 function RouteView({ route, health, healthError, fleet, onRetry }: RouteViewProps) {
   if (route.name === "create") return <CreatePage health={health} />;
+  if (route.name === "demo") return <DemoVaultPage />;
   if (route.name === "vault") {
     return (
       <VaultPage
@@ -58,7 +67,10 @@ export default function App() {
       });
   }, []);
 
-  useEffect(loadHealth, [loadHealth]);
+  // The demo is static. Do not ask the API for health while it is open.
+  useEffect(() => {
+    if (route.name !== "demo") loadHealth();
+  }, [loadHealth, route.name]);
 
   const { refresh: refreshFleet } = fleet;
   const viewKey = route.name === "vault" ? `vault:${route.address}` : route.name;
@@ -87,17 +99,26 @@ export default function App() {
           healthError={healthError}
           onRetryHealth={loadHealth}
           vaultCount={fleet.status === "ready" ? fleet.vaults.length : null}
+          demo={route.name === "demo"}
         />
 
         <main className="main">
           <div className="view-enter" key={viewKey}>
-            <RouteView
-              route={route}
-              health={health}
-              healthError={healthError}
-              fleet={fleet}
-              onRetry={reload}
-            />
+            <Suspense
+              fallback={
+                <div className="page">
+                  <p className="muted">Loading…</p>
+                </div>
+              }
+            >
+              <RouteView
+                route={route}
+                health={health}
+                healthError={healthError}
+                fleet={fleet}
+                onRetry={reload}
+              />
+            </Suspense>
           </div>
         </main>
 
