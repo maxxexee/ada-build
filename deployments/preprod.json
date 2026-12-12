@@ -1,17 +1,17 @@
 {
   "network": "preprod",
-  "deployedAt": "2026-12-12T13:04:36.549Z",
-  "adminAddress": "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h",
+  "deployedAt": "2026-12-12T17:45:48.581Z",
+  "adminAddress": "addr_test1qpvw3l8qjkx5sq5pa3kr07jxe4mtk56h9w94ala2x82rsnmhxrdw0nhhhdawxjnwdva9jpt4a62awtpmmgvhweremk3stj734a",
   "agentAddress": "addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt",
-  "vaultAddress": "addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c",
-  "vaultExplorer": "https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c",
-  "settingsAddress": "addr_test1wzjvh4fvq2579s8tvd9xn4n7w5lezt2u4hva5yv9n0mhx5cstdztl",
-  "settingsPolicy": "a4cbd52c02a9e2c0eb634a69d67e753f912d5cadd9da11859bf77353",
-  "vaultNftPolicy": "2a125261c4e99648e4cdf9fd53f8a5ee10b710611006b0a25869b322",
+  "vaultAddress": "addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja",
+  "vaultExplorer": "https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja",
+  "settingsAddress": "addr_test1wpwkmlkt4g3nnl8q6392pt05v5h7vgamjt4lxfmwews5vdq3g5xdy",
+  "settingsPolicy": "5d6dfecbaa2339fce0d44aa0adf4652fe623bb92ebf3276ecba14634",
+  "vaultNftPolicy": "61c484b390a9ad6b934a21916acfba8fdeb7ab0c2d1b717e1172114b",
   "vaultNftName": "474c41535357494e47",
-  "policyScript": "ef46d2bbeee64e94c7ea4c6202c673290a42225204952a49c1e30de8",
-  "allowlistScript": "f41c8afc194289d90e3442e9d1fd9e80582a92b24829d9dd06d1d1bf",
-  "feeCapScript": "5a7ee91be98ad74d5a02243160e278a07c6cbcf0825ebcb332882fd2",
+  "policyScript": "e6df690634a48fc6d8a5dfa949b2513906fda596d9e67ee687791e83",
+  "allowlistScript": "6f21d7a5c1d01c44ae6d73ca05368a1af770e2f4f9355fe28a2bb4a3",
+  "feeCapScript": "c8ab34a85c715ff89eed579333fe0cf438be25f6e4a8eb8da8bfbd5f",
   "usdm": {
     "policy": "e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9",
     "name": "0014df10745553444d",
@@ -22,7 +22,7 @@
     "daily": "10.000000",
     "windowHours": 24,
     "allowlist": [
-      "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h"
+      "addr_test1qpvw3l8qjkx5sq5pa3kr07jxe4mtk56h9w94ala2x82rsnmhxrdw0nhhhdawxjnwdva9jpt4a62awtpmmgvhweremk3stj734a"
     ]
   },
   "funded": true

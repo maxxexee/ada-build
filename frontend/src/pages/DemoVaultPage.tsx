@@ -12,13 +12,13 @@ const HOUR = 3_600_000;
 const NOW = Date.now();
 
 const DEMO_VAULT: VaultView = {
-  address: "addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c",
+  address: "addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja",
   network: "preprod",
   status: "active",
-  nftUnit: "2a125261c4e99648e4cdf9fd53f8a5ee10b710611006b0a25869b322474c41535357494e47",
+  nftUnit: "61c484b390a9ad6b934a21916acfba8fdeb7ab0c2d1b717e1172114b474c41535357494e47",
   explorerUrl:
-    "https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c",
-  admin: { keyHash: "a6939bd4738e993da60d7ff555525e4e7b87751207364412159e8cee" },
+    "https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja",
+  admin: { keyHash: "58e8fce0958d480281ec6c37fa46cd76bb53572b8b5effaa31d4384f" },
   agent: { keyHash: "5b0a85a5896be9a9ae5972fd0a20b23bd1c3b268d1ef3164f11e21e5" },
   policy: {
     perPaymentUsdm: "2.000000",
@@ -26,8 +26,9 @@ const DEMO_VAULT: VaultView = {
     windowHours: 24,
     allowlist: [
       {
-        name: "Treasury",
-        address: "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h",
+        name: "Merchant",
+        address:
+          "addr_test1qqcm3ut4d7gsep9c7q4ufcfgjnpp9uf86g4nkfmrjas6j6486skvlpv7vhjkd3ds8jfshtpvrpldzdzauve3rf8650zqp29uwk",
       },
     ],
     settlementFee: null,
@@ -46,18 +47,18 @@ const DEMO_VAULT: VaultView = {
 
 const DEMO_PAYMENTS: PaymentRow[] = [
   {
-    id: "f25053cf1ba5326909971c4b8df2811e09df360ce9ecf9eb4205cfd46c5a8eff",
-    createdAt: "2026-12-12T13:04:36.549Z",
+    id: "39c3fb995a42de3b2908ffc5b012671e0ab6e42c5cb04e1c17b19549541a2423",
+    createdAt: "2026-12-12T18:20:00.000Z",
     direction: "in",
     merchantName: "Admin funding",
     counterparty:
-      "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h",
+      "addr_test1qpvw3l8qjkx5sq5pa3kr07jxe4mtk56h9w94ala2x82rsnmhxrdw0nhhhdawxjnwdva9jpt4a62awtpmmgvhweremk3stj734a",
     amountUsdm: "20.000000",
     status: "settled",
     reason: "Vault deposit",
-    txHash: "f25053cf1ba5326909971c4b8df2811e09df360ce9ecf9eb4205cfd46c5a8eff",
+    txHash: "39c3fb995a42de3b2908ffc5b012671e0ab6e42c5cb04e1c17b19549541a2423",
     explorerUrl:
-      "https://preprod.cardanoscan.io/transaction/f25053cf1ba5326909971c4b8df2811e09df360ce9ecf9eb4205cfd46c5a8eff",
+      "https://preprod.cardanoscan.io/transaction/39c3fb995a42de3b2908ffc5b012671e0ab6e42c5cb04e1c17b19549541a2423",
   },
 ];
 

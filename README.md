@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://glasswing-live.brimble.app/app/"><b>Live app</b></a> ·
   <a href="https://glasswing-live.brimble.app/app/#/demo">Judge vault</a> ·
-  <a href="https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c">Explorer</a> ·
+  <a href="https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja">Explorer</a> ·
   <a href="https://glasswing-live.brimble.app/api/health">API health</a> ·
   <a href="#judge-quick-start">Start here</a>
 </p>
@@ -19,7 +19,7 @@ Cardano preprod with test funds.
 | --- | --- | --- |
 | **[Live app](https://glasswing-live.brimble.app/app/)** | The hosted dashboard on preprod | The dashboard, with the judge vault one click away |
 | **[Judge vault](https://glasswing-live.brimble.app/app/#/demo)** | The funded vault, read only | 20 tUSDM, 33.5 ADA, the caps and the activity |
-| **[Explorer](https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c)** | The same address on Cardanoscan | The vault NFT and the tUSDM holding |
+| **[Explorer](https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja)** | The same address on Cardanoscan | The vault NFT and the tUSDM holding |
 | **[API health](https://glasswing-live.brimble.app/api/health)** | The live control API | `ok: true`, `preprod`, the USDM unit, the fee |
 
 | Marketing site | Judge vault |
@@ -45,7 +45,7 @@ transition, or the transaction cannot be built.
 | Field | Value |
 | --- | --- |
 | Network | Cardano preprod |
-| Judge vault | `addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c` |
+| Judge vault | `addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja` |
 | Admin (owner) | `addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h` |
 | Agent | `addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt` |
 | Vault NFT policy | `2a125261c4e99648e4cdf9fd53f8a5ee10b710611006b0a25869b322` |
@@ -392,8 +392,8 @@ value below is copied from `deployments/preprod.json`, which
 
 | Item | Value |
 | --- | --- |
-| vault address | `addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c` |
-| vault explorer | <https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c> |
+| vault address | `addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja` |
+| vault explorer | <https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja> |
 | settings address | `addr_test1wzjvh4fvq2579s8tvd9xn4n7w5lezt2u4hva5yv9n0mhx5cstdztl` |
 | settings NFT policy id | `a4cbd52c02a9e2c0eb634a69d67e753f912d5cadd9da11859bf77353` |
 | vault NFT policy id | `2a125261c4e99648e4cdf9fd53f8a5ee10b710611006b0a25869b322` |
