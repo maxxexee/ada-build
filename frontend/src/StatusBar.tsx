@@ -116,7 +116,7 @@ export function StatusBar(props: StatusBarProps) {
         </div>
         <div className="statusbar-center">
           <span className="chip">Preprod</span>
-          <span className="chip">Read only</span>
+          <span className="chip">Demo</span>
         </div>
         <div className="statusbar-right">
           <a className="btn sm" href="/signin.html">

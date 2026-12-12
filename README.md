@@ -18,7 +18,7 @@ Cardano preprod with test funds.
 | Open | What it is | What you should see |
 | --- | --- | --- |
 | **[Live app](https://glasswing-live.brimble.app/app/)** | The hosted dashboard on preprod | The dashboard, with the judge vault one click away |
-| **[Judge vault](https://glasswing-live.brimble.app/app/#/demo)** | The funded vault, read only | 20 tUSDM, 33.5 ADA, the caps and the activity |
+| **[Judge vault](https://glasswing-live.brimble.app/app/#/demo)** | The funded vault, with a live payment button | 18.5 tUSDM, 31.5 ADA, one settled payment, the caps |
 | **[Explorer](https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja)** | The same address on Cardanoscan | The vault NFT and the tUSDM holding |
 | **[API health](https://glasswing-live.brimble.app/api/health)** | The live control API | `ok: true`, `preprod`, the USDM unit, the fee |
 
@@ -28,8 +28,10 @@ Cardano preprod with test funds.
 
 ### The 60 second proof
 
-1. Open the judge vault. The balance is read from the vault address, not from a
-database. The explorer link shows the same NFT and holding.
+1. Open the judge vault. The balance and the activity are read from the vault
+address, not from a database. Press **Pay 1.5 USDM**: the vault sends a real
+preprod payment to the merchant wallet and returns the transaction link. The
+explorer shows the same NFT, the holding and the payment.
 2. Read the policy panel. 2 USDM per payment, 10 USDM per 24 hours, one
 allowlisted payee. These are script parameters, not settings you can edit in
 the UI.

@@ -195,7 +195,9 @@ export function DemoVaultPage() {
         <section className="card">
           <div className="card-head">
             <h2 className="card-title">Spend against limits</h2>
-            <span className="hint">no payments yet</span>
+            <span className="hint">
+              {payments.length} payment{payments.length === 1 ? "" : "s"}
+            </span>
           </div>
           <SpendChart
             payments={payments}
@@ -221,7 +223,7 @@ export function DemoVaultPage() {
           <section className="card">
             <div className="card-head">
               <h2 className="card-title">Actions</h2>
-              <span className="tag">disabled</span>
+              <span className="tag">demo</span>
             </div>
             <p className="card-sub">
               The button in the header pays 1.5 USDM from this vault with a demo
