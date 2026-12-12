@@ -20,6 +20,11 @@ import { createMerchant } from "./merchant.js";
 const USDM_NAME = "5553444d";
 const NETWORK = "cardano:devnet";
 const DAY_MS = 86_400_000;
+// The merchant must not be the vault's fee address: the policy counts every
+// output to the fee address as fee, and a payment carries no accrued fee. The
+// deployment uses the admin as the fee address, so this is a second address.
+const MERCHANT =
+  "addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt";
 
 async function main(): Promise<void> {
   const ctx = await createChainContext();
@@ -34,7 +39,7 @@ async function main(): Promise<void> {
     perPaymentMax: 2_000_000n,
     periodMax: 10_000_000n,
     intervalMs: DAY_MS,
-    allowlist: [ctx.address],
+    allowlist: [MERCHANT],
     feeCapLovelace: 10_000_000,
     feeBps: 25,
     sweepMin: 2_000_000n,
@@ -45,7 +50,7 @@ async function main(): Promise<void> {
   const cheap = createMerchant({
     provider: ctx.provider,
     network: NETWORK,
-    payTo: ctx.address,
+    payTo: MERCHANT,
     asset: x402Asset,
     price: 1_500_000n,
     resource: { title: "Premium report", body: "Glasswing settled this request." },
@@ -54,7 +59,7 @@ async function main(): Promise<void> {
   const expensive = createMerchant({
     provider: ctx.provider,
     network: NETWORK,
-    payTo: ctx.address,
+    payTo: MERCHANT,
     asset: x402Asset,
     price: 4_000_000n,
     resource: { title: "Expensive report", body: "This should never be served." },
