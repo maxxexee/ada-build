@@ -16,6 +16,8 @@ export type PaymentRequirement = {
   extra: {
     assetTransferMethod: "default";
     confirmationPolicy: { l1Confirmations: number };
+    /** Single-use challenge nonce the payer echoes back in its payload. */
+    challengeNonce?: string;
   };
 };
 
@@ -33,7 +35,7 @@ export type PaymentPayload = {
   payload: {
     /** Signed, unbroadcast transaction CBOR, base64 encoded. */
     transaction: string;
-    /** `txHash#index` of an input in that transaction. */
+    /** The single-use nonce from the 402 challenge, echoed unchanged. */
     nonce: string;
   };
 };

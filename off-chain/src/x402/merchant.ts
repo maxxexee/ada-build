@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import type { Server } from "node:http";
 
@@ -19,7 +20,9 @@ import {
  * A paid resource server that settles Cardano payments itself. The stock
  * facilitator rejects transactions with script inputs and withdrawals, which
  * every policy-vault payment has, so the merchant verifies and broadcasts the
- * signed transaction directly. Nothing is served before inclusion.
+ * signed transaction directly. Nothing is served before inclusion. Each 402
+ * carries a single-use nonce bound to this resource; a transaction is settled
+ * once, so neither a nonce nor a broadcast transaction can buy twice.
  */
 
 export type MerchantConfig = {
@@ -51,6 +54,7 @@ type TxInfoLike = {
 
 const SETTLEMENT_TIMEOUT_MS = 90_000;
 const POLL_MS = 2_000;
+const CHALLENGE_TTL_MS = 10 * 60 * 1000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -73,14 +77,6 @@ async function waitForTx(
   throw new Error("settlement_timeout");
 }
 
-function nonceSeen(info: TxInfoLike, nonce: string): boolean {
-  return (info.inputs ?? []).some((input) => {
-    const hash = input.tx_hash ?? input.txHash;
-    const index = input.output_index ?? input.outputIndex;
-    return `${hash}#${index}` === nonce;
-  });
-}
-
 async function paidOutputExists(
   provider: ChainProvider,
   config: MerchantConfig,
@@ -99,7 +95,7 @@ async function paidOutputExists(
 }
 
 export function createMerchant(config: MerchantConfig): Merchant {
-  const requirement: PaymentRequirement = {
+  const baseRequirement: PaymentRequirement = {
     scheme: "exact",
     network: config.network,
     amount: config.price.toString(),
@@ -111,19 +107,51 @@ export function createMerchant(config: MerchantConfig): Merchant {
       confirmationPolicy: { l1Confirmations: 0 },
     },
   };
+  const resourceUrl = `http://127.0.0.1:${config.port}/premium/report`;
   const required: PaymentRequired = {
     x402Version: 2,
     error: "PAYMENT-SIGNATURE header is required",
     resource: {
-      url: `http://127.0.0.1:${config.port}/premium/report`,
+      url: resourceUrl,
       description: config.resource.title,
       mimeType: "application/json",
     },
-    accepts: [requirement],
+    accepts: [baseRequirement],
   };
 
-          const settled = new Map<string, SettlementResponse>();
-        const app = express();
+  // One merchant process holds its own challenges. A nonce is valid for ten
+  // minutes, once, on the resource it was issued for.
+  type Challenge = { resourceUrl: string; expiresAt: number; used: boolean };
+  const challenges = new Map<string, Challenge>();
+  const settledTx = new Set<string>();
+
+  function pruneChallenges(): void {
+    const now = Date.now();
+    for (const [nonce, challenge] of challenges) {
+      if (challenge.expiresAt <= now) challenges.delete(nonce);
+    }
+  }
+
+  function issueChallenge(): PaymentRequired {
+    pruneChallenges();
+    const nonce = randomBytes(16).toString("hex");
+    challenges.set(nonce, {
+      resourceUrl,
+      expiresAt: Date.now() + CHALLENGE_TTL_MS,
+      used: false,
+    });
+    return {
+      ...required,
+      accepts: [
+        {
+          ...baseRequirement,
+          extra: { ...baseRequirement.extra, challengeNonce: nonce },
+        },
+      ],
+    };
+  }
+
+  const app = express();
         // A browser buys from this endpoint cross-origin, so it has to read the
         // payment headers and send the signature.
         app.use((request, response, next) => {
@@ -154,7 +182,7 @@ export function createMerchant(config: MerchantConfig): Merchant {
     if (!header) {
       response
         .status(402)
-        .set("PAYMENT-REQUIRED", encodeHeader(required))
+        .set("PAYMENT-REQUIRED", encodeHeader(issueChallenge()))
         .json({ error: "payment_required" });
       return;
     }
@@ -171,23 +199,31 @@ export function createMerchant(config: MerchantConfig): Merchant {
         throw new Error("requirements_mismatch");
       }
 
+      // Consume the challenge before any await, so two requests that carry the
+      // same nonce cannot both reach submission.
+      const nonce = payload.payload.nonce;
+      const issued = challenges.get(nonce);
+      if (!issued) throw new Error("unknown_nonce");
+      if (issued.used) throw new Error("nonce_already_used");
+      if (issued.expiresAt <= Date.now()) throw new Error("nonce_expired");
+      if (accepted.extra?.challengeNonce !== nonce) {
+        throw new Error("challenge_mismatch");
+      }
+      if (issued.resourceUrl !== payload.resource?.url) {
+        throw new Error("challenge_resource_mismatch");
+      }
+      issued.used = true;
+
       const cbor = Buffer.from(payload.payload.transaction, "base64").toString(
         "hex",
       );
       const txHash = resolveTxHash(cbor);
-      const cached = settled.get(txHash);
-      if (cached) {
-        response
-          .set("PAYMENT-RESPONSE", encodeHeader(cached))
-          .json(config.resource);
-        return;
-      }
+      // The signed transaction is public once broadcast and its paid output
+      // stays on chain, so a second challenge must not accept it again.
+      if (settledTx.has(txHash)) throw new Error("transaction_already_settled");
 
       await config.provider.submitTx(cbor);
-      const info = await waitForTx(config.provider, txHash);
-      if (!nonceSeen(info, payload.payload.nonce)) {
-        throw new Error("nonce_not_in_inputs");
-      }
+      await waitForTx(config.provider, txHash);
       if (!(await paidOutputExists(config.provider, config, txHash))) {
         throw new Error("payment_output_missing");
       }
@@ -198,7 +234,7 @@ export function createMerchant(config: MerchantConfig): Merchant {
         transaction: txHash,
         extra: { status: "confirmed" },
       };
-      settled.set(txHash, receipt);
+      settledTx.add(txHash);
       response
         .set("PAYMENT-RESPONSE", encodeHeader(receipt))
         .json(config.resource);

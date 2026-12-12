@@ -57,6 +57,9 @@ export async function buy(
   const accepted = required.accepts.find((a) => a.network === options.network);
   if (!accepted) throw new Error(`No payment option for ${options.network}`);
 
+  const nonce = accepted.extra?.challengeNonce;
+  if (!nonce) throw new Error("402 challenge carries no nonce");
+
   const amount = BigInt(accepted.amount);
   if (!options.skipLocalCheck) {
     const state = readPeriodState(vault.datum, vault.policyHash);
@@ -78,7 +81,7 @@ export async function buy(
     accepted,
     payload: {
       transaction: Buffer.from(built.tx, "hex").toString("base64"),
-      nonce: built.nonce,
+      nonce,
     },
   };
 
