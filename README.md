@@ -521,6 +521,38 @@ and a new wallet starts with a clean list. The index only holds policy
 parameters, which cannot be read back from a vault address. Balances, spend
 state and activity always come from the chain.
 
+### Threat model
+
+The vault holds funds, so the useful question is what each party can do to
+them. Four parties are in the path: the owner key, the agent key, the operator's
+control API and the merchant. Each row names the attack, the check that stops
+it, and what is left open.
+
+| Attack | What stops it | Left over |
+| --- | --- | --- |
+| A compromised agent spends more than the caps | The policy checks the per payment cap and the period cap on every spend, and requires the next datum to equal the expected accumulator | The agent can spend up to the caps to allowed payees until the owner closes the vault |
+| The agent raises its own limits or rewrites the allowlist | Caps, fee rate and sweep threshold are script parameters. Settings hold the member set. Both need the admin key, and changed parameters produce a different vault address | An owner key in the wrong hands is total control, including close |
+| Funds go to an address the owner did not approve | `full_recipient_allow_list` is a spender on the wallet, so every transaction must satisfy it | A wrong entry stays payable until an admin replaces the allowlist script and updates the wallet spenders |
+| A planted or lookalike UTxO fakes income and resets the budget | Outflow counts only NFT bearing inputs and outputs at the wallet credential, so a UTxO without the vault NFT is not wallet funds. The NFT is minted once from a seed UTxO that the mint consumes | Lovelace and assets other than the counted one are outside this policy. `fee_cap` and the allowlist are what bound them |
+| A spend straddles a period reset, or stretches its validity range | Both validity bounds must be finite, inside one period, and the period is anchored to fixed multiples of `interval` | A transaction built close to a boundary can be refused. The client rebuilds in the next period |
+| The fee is inflated, or it eats the budget | The fee is a parameter in basis points, from 0 to 10000. The accrued amount and the sweep must match exactly, the sweep goes to the fee credential and that credential cannot be the vault, and the fee is removed before the caps apply | The operator sets the rate when the vault is created. The rate is in the script parameters, so it is visible before money goes in |
+| A signed payment is replayed | A spend moves value once, and the policy binds it to one period and one datum transition | A receipt replay is stopped by the merchant's nonce, not by the chain. The chain cannot stop a merchant serving a resource twice |
+| The control API is hostile or compromised | The server holds no key. It builds unsigned transactions and the browser signs them, so a bad build needs an owner signature to become a transaction | The API has no auth and open CORS. It can build, and it cannot sign. The explorer or the wallet is the place to check a build before signing |
+| The owner key is lost | Nothing yet. Close needs it, and no second key exists | A lost admin key is a lost vault. A delayed recovery role is listed under "Where this goes next" |
+
+Funds and spend state are always read from the chain. The local index holds policy
+parameters only, so a corrupted or lost index cannot move money; it can only
+stop this instance from building a spend for a vault it does not know.
+
+What this model does not cover:
+
+- No third party audit and no formal verification. The 32 Aiken checks below pin
+  the refusal cases, and they are evidence, not proof.
+- The owner has to read the transaction the wallet asks it to sign. A malicious
+  build that looks like something else is refused only if the owner sees it.
+- Wallet signing through CIP-30 is untested in a real browser. The dashboard
+  path is assumed, not observed.
+
 ### What has been verified
 
 - `npm run bridge:devnet`: the four creation transactions are built unsigned,
