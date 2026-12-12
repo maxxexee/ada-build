@@ -37,10 +37,19 @@ test-integration:
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
+# Install dependencies only when node_modules is missing or stale, matching the
+# off-chain recipe. The dashboard is a separate package, so it needs its own
+# check; `just build` installs off-chain only.
+_install-off-chain:
+    @cd off-chain && if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+_install-frontend:
+    @cd frontend && if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
 # Run the dashboard against the control API on one command. The API is a child
 # process, so Ctrl-C stops both. Needs off-chain/.env.local with a provider key
 # (BLOCKFROST_API_KEY) and USDM_POLICY_ID; see off-chain/.env.example.
-frontend:
+frontend: _install-off-chain _install-frontend
     @sh -c 'set -e; ( cd off-chain && npm run control ) & api=$!; trap "kill $api 2>/dev/null || true" EXIT INT TERM; cd frontend && npm run dev'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
