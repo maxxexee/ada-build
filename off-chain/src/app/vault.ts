@@ -1,4 +1,9 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import type { Express, Request, Response } from "express";
+import { MeshWallet } from "@meshsdk/core";
 
 import { buildClose, buildSpend, scriptsFor } from "../glasswing/build.js";
 import { feeDue } from "../glasswing/protocol.js";
@@ -10,7 +15,7 @@ import {
 } from "../glasswing/read.js";
 import { toMeshUnit } from "../x402/wire.js";
 import type { AppChain } from "./chain.js";
-import { formatUsdm, toVaultDraft } from "./drafts.js";
+import { formatUsdm, toVaultDraft, type DraftJson } from "./drafts.js";
 import type { AppEnv } from "./env.js";
 import { readHistory } from "./history.js";
 import { HttpError, route } from "./http.js";
@@ -353,10 +358,80 @@ function handleList(request: Request, response: Response): void {
   });
 }
 
+/**
+ * The judge button. It pays the vault's own agent address, which the derived
+ * allowlist always contains, and signs with the demo key this instance holds.
+ * The vault caps and the daily budget bound what one press can move. Without
+ * GLASSWING_DEMO_KEY the route does not exist, so a normal instance is inert.
+ */
+const DEMO_AMOUNT = 1_500_000n;
+
+function demoDraft(env: AppEnv): { draft: ReturnType<typeof toVaultDraft>; address: string } {
+  const path = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../../deployments/demo-draft.json",
+  );
+  if (!existsSync(path)) {
+    throw new HttpError(404, "demo_disabled", "This instance has no demo vault");
+  }
+  const raw = JSON.parse(readFileSync(path, "utf8")) as DraftJson;
+  const draft = toVaultDraft(raw, env);
+  return { draft, address: scriptsFor(draft).address };
+}
+
+async function handleDemoPay(
+  _request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const phrase = (process.env.GLASSWING_DEMO_KEY ?? "").trim();
+  if (phrase === "") {
+    throw new HttpError(404, "demo_disabled", "This instance has no demo key");
+  }
+  const { draft, address } = demoDraft(env);
+  const unit = draft.config.assetPolicy + draft.config.assetName;
+  const state = await readState(chain, address, unit);
+  if (!state) {
+    throw new HttpError(409, "vault_frozen", "The demo vault holds no funds or is closed");
+  }
+  const scripts = scriptsFor(draft);
+  const settings = await readSettingsUtxo(
+    chain.provider,
+    scripts.settingsAddress,
+    scripts.settingsUnit,
+  );
+  if (!settings) {
+    throw new HttpError(502, "chain_unavailable", "The demo settings UTxO could not be read");
+  }
+
+  const built = await buildSpend(chain, draft, state, settings, {
+    payTo: draft.agentAddress,
+    amount: DEMO_AMOUNT,
+  });
+  const wallet = new MeshWallet({
+    networkId: env.networkId,
+    key: { type: "mnemonic", words: phrase.split(/\s+/) },
+  });
+  await wallet.init();
+  const signed = await wallet.signTx(built.cbor, false);
+  await chain.provider.submitTx(signed);
+
+  response.json({
+    txHash: built.txHash,
+    explorerUrl: env.explorerBase
+      ? `${env.explorerBase}/transaction/${built.txHash}`
+      : null,
+    amountUsdm: formatUsdm(DEMO_AMOUNT),
+    payTo: draft.agentAddress,
+  });
+}
+
 export function registerVaultRoutes(app: Express, env: AppEnv, chain: AppChain): void {
   app.get("/api/vaults", handleList);
   app.get("/api/vaults/:address", route((q, s) => handleVault(q, s, env, chain)));
   app.get("/api/vaults/:address/payments", route((q, s) => handlePayments(q, s, env)));
   app.post("/api/vaults/:address/spend", route((q, s) => handleSpend(q, s, env, chain)));
   app.post("/api/vaults/:address/revoke", route((q, s) => handleRevoke(q, s, env, chain)));
+  app.post("/api/demo/pay", route((q, s) => handleDemoPay(q, s, env, chain)));
 }

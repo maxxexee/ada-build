@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "adminAddress": "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h",
+  "adminKeyHash": "a6939bd4738e993da60d7ff555525e4e7b87751207364412159e8cee",
+  "agentAddress": "addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt",
+  "agentKeyHash": "5b0a85a5896be9a9ae5972fd0a20b23bd1c3b268d1ef3164f11e21e5",
+  "assetPolicy": "e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9",
+  "assetName": "0014df10745553444d",
+  "perPaymentMax": "2000000",
+  "periodMax": "10000000",
+  "intervalMs": 86400000,
+  "feeCapLovelace": 10000000,
+  "allowlist": [
+    "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h"
+  ],
+  "allowlistNames": [
+    {
+      "address": "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h",
+      "name": "Treasury"
+    }
+  ],
+  "depositUsdm": "20000000",
+  "seeds": {
+    "settings": {
+      "txHash": "6b62d4b778f0fb7254e0f7126f3d704142f621c8958ea5d5b5f580ea0cc944cb",
+      "outputIndex": 0
+    },
+    "wallet": {
+      "txHash": "6b62d4b778f0fb7254e0f7126f3d704142f621c8958ea5d5b5f580ea0cc944cb",
+      "outputIndex": 1
+    }
+  },
+  "feeBps": 0,
+  "feeAddress": "addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h",
+  "sweepMin": "2000000"
+}

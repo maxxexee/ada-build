@@ -472,9 +472,10 @@ survives a restart. `Dockerfile` and `fly.toml` build this into one image; they
 need a Fly login and are not deployed yet.
 
 The full app runs at <https://glasswing-live.brimble.app> with the preprod API.
-Open `/app/#/demo` for the funded judge vault. The page reads the chain. This
-instance cannot spend from that vault because it holds no draft for it, so treat
-the page as a view, not a console; the devnet recipe below runs the payment path. The marketing site at
+Open `/app/#/demo` for the funded judge vault. The page shows the deployment
+snapshot, and its button submits a real preprod payment from the vault to an
+allowlisted address. The server signs it with a demo key set in
+`GLASSWING_DEMO_KEY`. Unset that key and the button is disabled. The marketing site at
 <https://glasswing.brimble.app> is static and links to the live app for sign-in.
 The API can also run locally with `just frontend`.
 

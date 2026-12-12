@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { PaymentRow, VaultView } from "../api/types.js";
 import { Address } from "../ui/Address.js";
 import { Notice } from "../ui/Notice.js";
@@ -59,7 +61,42 @@ const DEMO_PAYMENTS: PaymentRow[] = [
   },
 ];
 
+type DemoPay = {
+  state: "idle" | "busy" | "done" | "error";
+  txHash?: string;
+  explorerUrl?: string;
+  message?: string;
+};
+
 export function DemoVaultPage() {
+  const [pay, setPay] = useState<DemoPay>({ state: "idle" });
+
+  async function runDemo(): Promise<void> {
+    setPay({ state: "busy" });
+    try {
+      const reply = await fetch("/api/demo/pay", { method: "POST" });
+      const body = (await reply.json()) as {
+        txHash?: string;
+        explorerUrl?: string;
+        message?: string;
+        error?: string;
+      };
+      if (!reply.ok) {
+        setPay({
+          state: "error",
+          message: body.message ?? body.error ?? "The payment was refused",
+        });
+        return;
+      }
+      setPay({ state: "done", txHash: body.txHash, explorerUrl: body.explorerUrl });
+    } catch (error) {
+      setPay({
+        state: "error",
+        message: error instanceof Error ? error.message : "Network error",
+      });
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
@@ -69,7 +106,7 @@ export function DemoVaultPage() {
           </a>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
             <h1>Judge vault</h1>
-            <span className="tag">read only</span>
+            <span className="tag">demo</span>
           </div>
           <div style={{ marginTop: 6 }}>
             <Address value={DEMO_VAULT.address} head={18} tail={8} />
@@ -84,17 +121,42 @@ export function DemoVaultPage() {
           >
             Open explorer
           </a>
-          <a className="btn sm primary" href="/signin.html">
+          <button
+            className="btn sm primary"
+            onClick={() => void runDemo()}
+            disabled={pay.state === "busy"}
+          >
+            {pay.state === "busy" ? "Paying..." : "Pay 1.5 USDM"}
+          </button>
+          <a className="btn sm" href="/signin.html">
             Create your own
           </a>
         </div>
       </header>
 
       <Notice kind="info" title="Funded preprod vault">
-        This read-only page shows the funded judge vault on Cardano preprod. The
-        balance and policy come from the deployment. Open the explorer for live
-        state. To create your own vault, sign in with a wallet.
+        This page shows the funded judge vault on Cardano preprod. The balance and
+        policy come from the deployment. Open the explorer for live state. The
+        button pays 1.5 USDM to an allowlisted address and returns the real
+        transaction. To create your own vault, sign in with a wallet.
       </Notice>
+
+      {pay.state === "done" ? (
+        <Notice kind="ok" title="Payment submitted">
+          {pay.explorerUrl ? (
+            <a href={pay.explorerUrl} target="_blank" rel="noreferrer">
+              Open the transaction
+            </a>
+          ) : (
+            pay.txHash
+          )}
+        </Notice>
+      ) : null}
+      {pay.state === "error" ? (
+        <Notice kind="error" title="Payment refused">
+          {pay.message}
+        </Notice>
+      ) : null}
 
       <VaultStats view={DEMO_VAULT} asset="USDM" />
 
