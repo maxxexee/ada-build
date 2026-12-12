@@ -2,6 +2,59 @@
 
 Updated 2026-12-12. Submission deadline 2026-12-13 18:00 UTC.
 
+## 0. Demo runbook
+
+Judge page: <https://glasswing-live.brimble.app/app/#/demo>. Press **Pay 1.5
+USDM**. The server builds the payment, signs it with the agent key and submits
+it to preprod. The page then shows the transaction link. Each press moves 1.5
+tUSDM from the vault to the merchant wallet.
+
+Vault: `addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja`
+(<https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja>).
+Opened 2026-12-12 with 20 tUSDM. One demo payment has run. Balance now 18.5
+tUSDM and 31.5 ADA.
+
+Four testnet wallets, one job each. Phrases are in `off-chain/.data/` (gitignored,
+mode 600). Only addresses are written here.
+
+| Role | Address | Phrase file | Holds |
+| --- | --- | --- | --- |
+| Owner (admin) | `addr_test1qpvw3l8qjkx5sq5pa3kr07jxe4mtk56h9w94ala2x82rsnmhxrdw0nhhhdawxjnwdva9jpt4a62awtpmmgvhweremk3stj734a` | `preprod-admin.json` | 10,010 ADA, about 1,980 tUSDM |
+| Agent (buyer, signs) | `addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt` | `preprod-agent.json` | 16 ADA |
+| Merchant (seller) | `addr_test1qqcm3ut4d7gsep9c7q4ufcfgjnpp9uf86g4nkfmrjas6j6486skvlpv7vhjkd3ds8jfshtpvrpldzdzauve3rf8650zqp29uwk` | `preprod-merchant.json` | 1.5 tUSDM received |
+| Fee placeholder | `addr_test1qrg8jhfn9wzn60ty7s9svcgz5cvvm7g78myafudqqm0arnh2hgpw92z8alufzskldecs88p0wfh2cppenm7de2w05yzqljfylp` | `preprod-fee.json` | nothing; fee is 0 bps, this address is never paid |
+
+The agent phrase is also on the hosted service as `GLASSWING_DEMO_KEY`. Hosted
+env on Brimble project `glasswing-live`: `GLASSWING_DEMO_KEY`,
+`GLASSWING_FEE_ADDRESS` (the fee wallet above), `GLASSWING_FEE_BPS=0`, plus the
+preprod provider settings.
+
+Rules still apply: 2 tUSDM per payment, 10 tUSDM per 24 hour window. 18.5 tUSDM
+in the vault is about 12 presses by balance, and the daily cap stops at 6 until
+the window turns. The fee rate is 0, so no output goes to the fee wallet.
+
+What the button does not do: it does not use the owner key. The owner wallet only
+funded the vault.
+
+Check it:
+
+```
+curl -s https://glasswing-live.brimble.app/api/vaults/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja
+curl -s https://glasswing-live.brimble.app/api/vaults/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja/payments
+curl -s -X POST https://glasswing-live.brimble.app/api/demo/pay
+```
+
+Limits to know:
+
+- The policy panel and the deposit row are a snapshot in
+  `frontend/src/pages/DemoVaultPage.tsx`. Balance and payments are read live.
+- The demo key is on the server, so anyone with the page can press the button.
+  The vault caps bound the loss. Unset `GLASSWING_DEMO_KEY` to disable it.
+- The first vault `addr_test1wq4py5...` still holds 18.5 tUSDM and is not used.
+  Its owner phrase was lost, so this build cannot operate it.
+- There is no public top-up endpoint. The practical reset is a new deploy with
+  the owner phrase.
+
 ## 1. Live now
 
 - Marketing site: <https://glasswing.brimble.app> (static, Brimble project `glasswing`).
