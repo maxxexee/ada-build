@@ -22,9 +22,12 @@ export function sendError(response: Response, error: unknown): void {
   }
   const message = error instanceof Error ? error.message : String(error);
   console.error(`[api] ${message}`);
-  response
-    .status(500)
-    .json({ error: "internal_error", message: "The request could not be completed" });
+  // Carry the reason to the client. Without it the wizard can only say that
+  // something broke, which is unusable for a testnet operator.
+  response.status(500).json({
+    error: "internal_error",
+    message: `The request could not be completed: ${message.slice(0, 300)}`,
+  });
 }
 
 type Handler = (request: Request, response: Response) => Promise<unknown>;

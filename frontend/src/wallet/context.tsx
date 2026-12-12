@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -14,7 +15,11 @@ import {
   type WalletOption,
 } from "./cip30.js";
 
-/** One connected admin wallet per tab. The signing key stays in the extension. */
+/**
+ * One connected admin wallet per tab. The signing key stays in the extension.
+ * The last wallet reconnects on load when the extension still trusts this
+ * origin, so a reload does not lose the session.
+ */
 
 type WalletContextValue = {
   options: WalletOption[];
@@ -54,6 +59,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     },
     [options],
   );
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem(LAST_WALLET_KEY);
+    if (saved === null) return;
+    let cancelled = false;
+    void connectWallet(saved)
+      .then((next) => {
+        if (cancelled) return;
+        setConnection(next);
+        setName(options.find((option) => option.id === saved)?.name ?? saved);
+      })
+      // A locked wallet throws here. Silence it: the button still works.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [options]);
 
   const disconnect = useCallback(() => {
     setConnection(null);
