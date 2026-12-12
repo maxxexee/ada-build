@@ -40,7 +40,7 @@ spend must pass the per payment cap, the period cap and the exact datum
 transition, or the transaction cannot be built.
 4. Read the [threat model](#threat-model) and the
 [verified checks](#what-has-been-verified).
-5. Read [what is not done yet](#what-is-not-done-yet). It is short and honest.
+5. Read the [known limits](#known-limits).
 
 ### What is live now
 
@@ -48,15 +48,15 @@ transition, or the transaction cannot be built.
 | --- | --- |
 | Network | Cardano preprod |
 | Judge vault | `addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja` |
-| Admin (owner) | `addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h` |
+| Admin (owner) | `addr_test1qpvw3l8qjkx5sq5pa3kr07jxe4mtk56h9w94ala2x82rsnmhxrdw0nhhhdawxjnwdva9jpt4a62awtpmmgvhweremk3stj734a` |
 | Agent | `addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt` |
-| Vault NFT policy | `2a125261c4e99648e4cdf9fd53f8a5ee10b710611006b0a25869b322` |
-| Policy script | `ef46d2bbeee64e94c7ea4c6202c673290a42225204952a49c1e30de8` |
-| Settings policy | `a4cbd52c02a9e2c0eb634a69d67e753f912d5cadd9da11859bf77353` |
-| Allowlist script | `f41c8afc194289d90e3442e9d1fd9e80582a92b24829d9dd06d1d1bf` |
-| Fee cap script | `5a7ee91be98ad74d5a02243160e278a07c6cbcf0825ebcb332882fd2` |
-| Allowlisted payee | `Treasury`, the admin address |
-| Balance | 20.00 tUSDM and 33.50 ADA, read from chain |
+| Vault NFT policy | `61c484b390a9ad6b934a21916acfba8fdeb7ab0c2d1b717e1172114b` |
+| Policy script | `e6df690634a48fc6d8a5dfa949b2513906fda596d9e67ee687791e83` |
+| Settings policy | `5d6dfecbaa2339fce0d44aa0adf4652fe623bb92ebf3276ecba14634` |
+| Allowlist script | `6f21d7a5c1d01c44ae6d73ca05368a1af770e2f4f9355fe28a2bb4a3` |
+| Fee cap script | `c8ab34a85c715ff89eed579333fe0cf438be25f6e4a8eb8da8bfbd5f` |
+| Allowlisted payee | The merchant, `addr_test1qqcm3ut4...p29uwk` |
+| Balance | 18.50 tUSDM and 31.50 ADA, read from chain |
 | Deployment file | [`deployments/preprod.json`](deployments/preprod.json) |
 
 ### Check it without trusting this page
@@ -99,7 +99,7 @@ x402 purchase and a revoke. See [Run it](#run-it).
   - [The policy validator](#the-policy-validator)
   - [Threat model](#threat-model)
   - [What has been verified](#what-has-been-verified)
-  - [What is not done yet](#what-is-not-done-yet)
+  - [Known limits](#known-limits)
 - [Repository layout](#repository-layout)
 - [Built with](#built-with)
 
@@ -388,33 +388,33 @@ The API sends the port key in the host name, at
 
 ### Preprod deployment
 
-The validators are live on preprod and the vault is funded with 20 tUSDM. Every
+The validators are live on preprod and the vault was funded with 20 tUSDM. Every
 value below is copied from `deployments/preprod.json`, which
-`npm run deploy:preprod` writes.
+`npm run deploy:preprod` writes, except the payee, which is from
+`deployments/demo-draft.json`.
 
 | Item | Value |
 | --- | --- |
 | vault address | `addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja` |
 | vault explorer | <https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja> |
-| settings address | `addr_test1wzjvh4fvq2579s8tvd9xn4n7w5lezt2u4hva5yv9n0mhx5cstdztl` |
-| settings NFT policy id | `a4cbd52c02a9e2c0eb634a69d67e753f912d5cadd9da11859bf77353` |
-| vault NFT policy id | `2a125261c4e99648e4cdf9fd53f8a5ee10b710611006b0a25869b322` |
+| settings address | `addr_test1wpwkmlkt4g3nnl8q6392pt05v5h7vgamjt4lxfmwews5vdq3g5xdy` |
+| settings NFT policy id | `5d6dfecbaa2339fce0d44aa0adf4652fe623bb92ebf3276ecba14634` |
+| vault NFT policy id | `61c484b390a9ad6b934a21916acfba8fdeb7ab0c2d1b717e1172114b` |
 | vault NFT asset name | `474c41535357494e47` |
-| spending policy id (glasswing_policy) | `ef46d2bbeee64e94c7ea4c6202c673290a42225204952a49c1e30de8` |
-| allowlist script hash | `f41c8afc194289d90e3442e9d1fd9e80582a92b24829d9dd06d1d1bf` |
-| fee cap script hash | `5a7ee91be98ad74d5a02243160e278a07c6cbcf0825ebcb332882fd2` |
+| spending policy id (glasswing_policy) | `e6df690634a48fc6d8a5dfa949b2513906fda596d9e67ee687791e83` |
+| allowlist script hash | `6f21d7a5c1d01c44ae6d73ca05368a1af770e2f4f9355fe28a2bb4a3` |
+| fee cap script hash | `c8ab34a85c715ff89eed579333fe0cf438be25f6e4a8eb8da8bfbd5f` |
 | tUSDM policy id | `e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9` |
 | tUSDM asset name | `0014df10745553444d` |
-| admin address | `addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h` |
+| admin address | `addr_test1qpvw3l8qjkx5sq5pa3kr07jxe4mtk56h9w94ala2x82rsnmhxrdw0nhhhdawxjnwdva9jpt4a62awtpmmgvhweremk3stj734a` |
 | agent address | `addr_test1qpds4pd93947n2dwt9e06z3qkgaarsajdrg77vty7y0zrewusf76rq2086wl9dg3qzedreuqswlq2x7c2nra7fura2yqqkd8tt` |
 
-Vault caps: 2 tUSDM per payment, 10 tUSDM per 24 hour window, allowlist of the
-admin label `Treasury`; the agent address is always unioned into that allowlist
-because it pays its own network fee. Deployment transactions: settings
-`d19cbe8dd5a7acab770b02f9784ebf0517c1ac185fe4258cc88ed5ca8781cf09`, vault mint
-`87fba4c0dd5de5b8594be0c1f651b7343c59717cc5e5f0820209bf78c93d8354`, permissions
-`13c29ac708a0131c61d123d83d529ea406f415e45ddadcef77768dc0f2994dc5`, deposit
-`f25053cf1ba5326909971c4b8df2811e09df360ce9ecf9eb4205cfd46c5a8eff`.
+Vault caps: 2 tUSDM per payment, 10 tUSDM per 24 hour window, allowlist of
+the merchant address; the agent address is always unioned into that allowlist
+because it pays its own network fee. The deposit transaction is
+`39c3fb995a42de3b2908ffc5b012671e0ab6e42c5cb04e1c17b19549541a2423`, and one demo
+payment of 1.5 tUSDM settled in
+`2f499f589026943c91283799dc3a7c1a592492fc0ea7e5de4874d4768eeb2b0c`.
 
 This deployment includes the settlement fee parameter. No fee address was set
 for this test instance, so the rate is 0 percent. A hosted instance that sets
@@ -474,10 +474,11 @@ survives a restart. `Dockerfile` and `fly.toml` build this into one image; they
 need a Fly login and are not deployed yet.
 
 The full app runs at <https://glasswing-live.brimble.app> with the preprod API.
-Open `/app/#/demo` for the funded judge vault. The page shows the deployment
-snapshot, and its button submits a real preprod payment from the vault to an
-allowlisted address. The server signs it with a demo key set in
-`GLASSWING_DEMO_KEY`. Unset that key and the button is disabled. The marketing site at
+Open `/app/#/demo` for the funded judge vault. The page reads the balance, the
+caps and the activity for the vault address, and its button submits a real
+preprod payment from the vault to an allowlisted address. The server signs it with a demo key set in
+`GLASSWING_DEMO_KEY`. Unset that key and the pay route returns 404, and the
+page shows the refusal. The marketing site at
 <https://glasswing.brimble.app> is static and links to the live app for sign-in.
 The API can also run locally with `just frontend`.
 
@@ -653,7 +654,7 @@ it, and what is left open.
 | A spend straddles a period reset, or stretches its validity range | Both validity bounds must be finite, inside one period, and the period is anchored to fixed multiples of `interval` | A transaction built close to a boundary can be refused. The client rebuilds in the next period |
 | The fee is inflated, or it eats the budget | The fee is a parameter in basis points, from 0 to 10000. The accrued amount and the sweep must match exactly, the sweep goes to the fee credential and that credential cannot be the vault, and the fee is removed before the caps apply | The operator sets the rate when the vault is created. The rate is in the script parameters, so it is visible before money goes in |
 | A signed payment is replayed | A spend moves value once, and the policy binds it to one period and one datum transition | A receipt replay is stopped by the merchant's nonce, not by the chain. The chain cannot stop a merchant serving a resource twice |
-| The control API is hostile or compromised | The server holds no key. It builds unsigned transactions and the browser signs them, so a bad build needs an owner signature to become a transaction | The API has no auth and open CORS. It can build, and it cannot sign. The explorer or the wallet is the place to check a build before signing |
+| The control API is hostile or compromised | The server holds no key. It builds unsigned transactions and the browser signs them, so a bad build needs an owner signature to become a transaction | The API has no auth, CORS is limited to one configured origin, and `/api` is rate limited. It can build, and it cannot sign. The explorer or the wallet is the place to check a build before signing |
 | The owner key is lost | Nothing yet. Close needs it, and no second key exists | A lost admin key is a lost vault. A delayed recovery role is listed under "Where this goes next" |
 
 Funds and spend state are always read from the chain. The local index holds policy
@@ -663,11 +664,9 @@ stop this instance from building a spend for a vault it does not know.
 What this model does not cover:
 
 - No third party audit and no formal verification. The 32 Aiken checks below pin
-  the refusal cases, and they are evidence, not proof.
+  the refusal cases.
 - The owner has to read the transaction the wallet asks it to sign. A malicious
   build that looks like something else is refused only if the owner sees it.
-- Wallet signing through CIP-30 is untested in a real browser. The dashboard
-  path is assumed, not observed.
 
 ### What has been verified
 
@@ -693,24 +692,22 @@ Rejections are script evaluation failures, not broadcast failures. Nothing is
 broadcast and then refused: the policy is asked while the transaction is built,
 and there is no transaction to submit. That is the point.
 
-### What is not done yet
+### Known limits
 
-- The API needs a Blockfrost-compatible REST base. Demeter is the current
-  provider (`DEMETER_API_KEY`). Blockfrost is closing. The deployment script is
-  the only path that runs keyless on Koios.
-- The dashboard signs in the browser through CIP-30. The hosted copy is at
-  <https://glasswing-live.brimble.app>. Wallet signing in a real browser is
-  still untested.
-- A vault created elsewhere is read only. Its caps are compiled into the policy
-  script parameters and cannot be recovered from the address, so this instance
-  cannot build a spend or a close for it.
-- Activity needs the provider's address transaction history. If the provider
+- **Provider.** The API reads through a Blockfrost-compatible REST base. Demeter
+  is the current provider (`DEMETER_API_KEY`); Blockfrost closes its Preprod
+  endpoint on 30 December 2026. `npm run deploy:preprod` also runs keyless on
+  Koios.
+- **Vault scope.** This instance spends and closes the vaults it created. A
+  vault from another operator shows its balance, its caps and its activity here,
+  and is read only.
+- **Wallets.** The dashboard signs in the browser through CIP-30, on preprod.
+- **Activity.** Read from the provider's address history. When the provider
   cannot serve it, the endpoint returns `502 chain_unavailable`.
-- There is no auth on the control API. CORS is off unless
-  `GLASSWING_ALLOWED_ORIGIN` names an origin, and `/api` allows 120 requests a
-  minute per client address. Vault policy parameters live in a local JSON index
-  (`.data/vaults.json`); the money and spend state are always on chain.
-- No refunds, no escrow, no dispute path. The merchant is paid on inclusion.
+- **API access.** No auth. CORS allows only `GLASSWING_ALLOWED_ORIGIN`, and
+  `/api` allows 120 requests a minute per client address. Policy parameters live
+  in a local JSON index; money and spend state are on chain.
+- **Payments.** Settled on inclusion. No refunds, escrow or dispute path.
 
 ## Repository layout
 

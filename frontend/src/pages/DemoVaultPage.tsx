@@ -31,14 +31,19 @@ const DEMO_VAULT: VaultView = {
           "addr_test1qqcm3ut4d7gsep9c7q4ufcfgjnpp9uf86g4nkfmrjas6j6486skvlpv7vhjkd3ds8jfshtpvrpldzdzauve3rf8650zqp29uwk",
       },
     ],
-    settlementFee: null,
+    settlementFee: {
+      bps: 0,
+      feeAddress:
+        "addr_test1qrg8jhfn9wzn60ty7s9svcgz5cvvm7g78myafudqqm0arnh2hgpw92z8alufzskldecs88p0wfh2cppenm7de2w05yzqljfylp",
+      sweepMinUsdm: "2.000000",
+    },
   },
-  balance: { usdm: "20.000000", ada: "33.500000" },
+  balance: { usdm: "18.500000", ada: "31.500000" },
   spend: {
     windowStart: new Date(NOW).toISOString(),
     windowEnd: new Date(NOW + 24 * HOUR).toISOString(),
-    spentUsdm: "0.000000",
-    remainingUsdm: "10.000000",
+    spentUsdm: "1.500000",
+    remainingUsdm: "8.500000",
     accruedFeeUsdm: "0.000000",
     sweepAtUsdm: "2.000000",
   },
@@ -46,6 +51,20 @@ const DEMO_VAULT: VaultView = {
 };
 
 const DEMO_PAYMENTS: PaymentRow[] = [
+  {
+    id: "2f499f589026943c91283799dc3a7c1a592492fc0ea7e5de4874d4768eeb2b0c",
+    createdAt: "2026-12-12T17:59:40.000Z",
+    direction: "out",
+    merchantName: "Merchant",
+    counterparty:
+      "addr_test1qqcm3ut4d7gsep9c7q4ufcfgjnpp9uf86g4nkfmrjas6j6486skvlpv7vhjkd3ds8jfshtpvrpldzdzauve3rf8650zqp29uwk",
+    amountUsdm: "1.500000",
+    status: "settled",
+    reason: null,
+    txHash: "2f499f589026943c91283799dc3a7c1a592492fc0ea7e5de4874d4768eeb2b0c",
+    explorerUrl:
+      "https://preprod.cardanoscan.io/transaction/2f499f589026943c91283799dc3a7c1a592492fc0ea7e5de4874d4768eeb2b0c",
+  },
   {
     id: "39c3fb995a42de3b2908ffc5b012671e0ab6e42c5cb04e1c17b19549541a2423",
     createdAt: "2026-12-12T18:20:00.000Z",
@@ -196,7 +215,7 @@ export function DemoVaultPage() {
           <div className="card-head">
             <h2 className="card-title">Spend against limits</h2>
             <span className="hint">
-              {payments.length} payment{payments.length === 1 ? "" : "s"}
+              {payments.filter((row) => row.direction === "out").length} payments
             </span>
           </div>
           <SpendChart

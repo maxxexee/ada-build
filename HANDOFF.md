@@ -63,7 +63,7 @@ Limits to know:
 - Judge vault page: <https://glasswing-live.brimble.app/app/#/demo>.
 - Judge vault address: `addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c`.
 - Judge vault explorer: <https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c>.
-- The judge vault holds 20 tUSDM and 33.5 ADA. It was deployed on preprod on 2026-12-12.
+- The judge vault holds 18.5 tUSDM and 31.5 ADA. It was deployed on preprod on 2026-12-12, and one demo payment of 1.5 tUSDM has settled.
 - Live health: <https://glasswing-live.brimble.app/api/health>.
 - The marketing site sign-in sends users to the live app.
 
@@ -75,9 +75,9 @@ Limits to know:
 - `npm run typecheck` and `npm run build:app` in `frontend`: passed.
 - `npm run deploy:preprod`: settings, vault NFT, permissions, and fund transactions confirmed. `deployments/preprod.json` has the values.
 - Live `/api/health`: preprod, USDM, API online.
-- Live read of the judge vault: active, 20 tUSDM, 33.5 ADA.
+- Live read of the judge vault: active, 18.5 tUSDM, 31.5 ADA.
 - Live judge page and overview: rendered in headless Chrome with no console exceptions.
-- The live activity endpoint returned the 20 tUSDM funding row.
+- The live activity endpoint returned the 20 tUSDM funding row and the one settled demo payment.
 - Repo is public. The first commit is the `cardano-init` scaffold.
 
 ## 3. What is not verified
@@ -93,6 +93,7 @@ Limits to know:
 1. Claim the Demeter project before 2026-12-19. The free preprod Blockfrost port is unclaimed. The claim link and user code are in the owner's conversation, not in this repo. Without the claim, the port expires and the API goes offline.
 2. Submit the Google Form with the final commit SHA and the hosted app URL.
 3. Test wallet signing with Lace or Eternl on preprod. Create one vault, spend 1 tUSDM, then close it.
+4. Commit and deploy the local fixes: the startup seed of the demo vault (checked against the deployed address and NFT unit), the payment count hint, and the README corrections. Then recapture `docs/screenshots/app.png`, and change the limit line about the policy snapshot: after the seed ships, the caps and the window usage are read from the index and the chain.
 4. Decide whether judges can spend from the funded judge vault. The judge page is read-only. The hosted index does not have the judge vault entry, so the API cannot build a spend for it. To enable it, seed the index and share the test agent phrase. Keep the admin key private.
 5. Add a Brimble volume for `/data` if the hosted index must survive redeploys.
 6. Optional: set `GLASSWING_FEE_ADDRESS` and `GLASSWING_FEE_BPS` on the hosted service if new vaults should charge the 25 bps fee. The current hosted app charges 0.

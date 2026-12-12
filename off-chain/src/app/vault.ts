@@ -19,7 +19,7 @@ import { formatUsdm, toVaultDraft, type DraftJson } from "./drafts.js";
 import type { AppEnv } from "./env.js";
 import { readHistory } from "./history.js";
 import { HttpError, route } from "./http.js";
-import { findVault, listVaults } from "./store.js";
+import { findVault, listVaults, upsertVault } from "./store.js";
 
 /**
  * Reading a vault, its activity, and the two authority operations. Reads come
@@ -366,17 +366,42 @@ function handleList(request: Request, response: Response): void {
  */
 const DEMO_AMOUNT = 1_500_000n;
 
-function demoDraft(env: AppEnv): { draft: ReturnType<typeof toVaultDraft>; address: string } {
-  const path = join(
-    dirname(fileURLToPath(import.meta.url)),
-    "../../../deployments/demo-draft.json",
-  );
+function demoDraftPath(): string {
+  return join(dirname(fileURLToPath(import.meta.url)), "../../../deployments/demo-draft.json");
+}
+
+function demoDraft(env: AppEnv): {
+  raw: DraftJson;
+  draft: ReturnType<typeof toVaultDraft>;
+  address: string;
+} {
+  const path = demoDraftPath();
   if (!existsSync(path)) {
     throw new HttpError(404, "demo_disabled", "This instance has no demo vault");
   }
   const raw = JSON.parse(readFileSync(path, "utf8")) as DraftJson;
   const draft = toVaultDraft(raw, env);
-  return { draft, address: scriptsFor(draft).address };
+  return { raw, draft, address: scriptsFor(draft).address };
+}
+
+/**
+ * Put the demo vault into the local index at startup. The index holds the
+ * policy parameters, which cannot be read back from the vault address, so
+ * without this entry the judge page falls back to static caps and window usage.
+ * Money and spend state still come from the chain. Needs the demo key and the
+ * demo draft; a normal instance stays inert.
+ */
+export function seedDemoVault(env: AppEnv): void {
+  if ((process.env.GLASSWING_DEMO_KEY ?? "").trim() === "") return;
+  if (!existsSync(demoDraftPath())) return;
+  const { raw, address } = demoDraft(env);
+  if (findVault(address)) return;
+  upsertVault({
+    address,
+    nftUnit: nftUnitFor(address),
+    draft: raw,
+    createdAt: new Date().toISOString(),
+  });
 }
 
 async function handleDemoPay(
