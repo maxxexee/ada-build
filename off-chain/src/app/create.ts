@@ -294,7 +294,8 @@ async function handleSubmit(
   // A CIP-30 signer returns a witness set, a CBOR map. A page loaded before the
   // witness-set change sends it as the transaction, and the parse fails with a
   // CBOR type error. Name the real cause so a reload fixes it.
-  if (Number.parseInt(cbor.slice(0, 2), 16) >> 4 === 5) {
+  // CBOR major type: the top three bits of the first byte.
+  if (Number.parseInt(cbor.slice(0, 2), 16) >> 5 === 5) {
     throw new HttpError(
       400,
       "stale_client",
