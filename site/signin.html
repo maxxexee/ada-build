@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign in &middot; Glasswing</title>
+  <meta name="description" content="Sign in to Glasswing with a CIP-30 Cardano wallet, then open the dashboard." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            royal: { DEFAULT: '#0B38E8', deep: '#0624A8', dark: '#04197A', light: '#3B66FF' },
+            alabaster: '#F6F8FC',
+            ink: { DEFAULT: '#0D152E', muted: '#5A6582' }
+          },
+          fontFamily: {
+            serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          },
+          boxShadow: {
+            card: '0 10px 30px -12px rgba(13, 21, 46, 0.10)',
+            row: '0 14px 30px -18px rgba(11, 56, 232, 0.55)'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [hidden] { display: none !important; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #F6F8FC;
+      color: #0D152E;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .auth-art {
+      background:
+        radial-gradient(120% 90% at 18% 8%, #2A5BFF 0%, #0B38E8 36%, #04197A 100%);
+    }
+
+    /* Soft squared vignette: each edge dissolves into the panel blue. */
+    #art-media {
+      -webkit-mask-image:
+        linear-gradient(to right, transparent 0%, #000 26%, #000 74%, transparent 100%),
+        linear-gradient(to bottom, transparent 0%, #000 26%, #000 74%, transparent 100%);
+      -webkit-mask-composite: source-in;
+      mask-image:
+        linear-gradient(to right, transparent 0%, #000 26%, #000 74%, transparent 100%),
+        linear-gradient(to bottom, transparent 0%, #000 26%, #000 74%, transparent 100%);
+      mask-composite: intersect;
+    }
+
+    .auth-grid {
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+      background-size: 54px 54px;
+      -webkit-mask-image: radial-gradient(75% 65% at 55% 40%, #000 20%, transparent 100%);
+      mask-image: radial-gradient(75% 65% at 55% 40%, #000 20%, transparent 100%);
+    }
+
+
+    .wallet-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      height: 50px;
+      padding: 0 12px;
+      background: #fff;
+      border: 1px solid rgba(13, 21, 46, 0.12);
+      border-radius: 10px;
+      text-align: left;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+      cursor: pointer;
+    }
+
+    .wallet-row:hover:not(:disabled) {
+      border-color: rgba(11, 56, 232, 0.45);
+      box-shadow: 0 14px 30px -18px rgba(11, 56, 232, 0.55);
+    }
+
+    .wallet-row:focus-visible,
+    .demo-card:focus-visible,
+    .text-button:focus-visible,
+    .primary-button:focus-visible {
+      outline: 2px solid #0B38E8;
+      outline-offset: 2px;
+    }
+
+    .wallet-row:disabled { opacity: 0.6; cursor: progress; }
+
+    .wallet-tag { color: #5A6582; }
+    .wallet-tag[data-detected="true"] { color: #0B38E8; }
+
+    .demo-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 12px;
+      background: #fff;
+      border: 1px solid rgba(11, 56, 232, 0.22);
+      border-radius: 12px;
+      text-align: left;
+      transition: border-color 0.18s ease, background-color 0.18s ease;
+      cursor: pointer;
+    }
+
+    .demo-card:hover { border-color: rgba(11, 56, 232, 0.5); background: rgba(11, 56, 232, 0.03); }
+
+    .primary-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 44px;
+      border-radius: 10px;
+      background: #0B38E8;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background-color 0.18s ease;
+      cursor: pointer;
+    }
+
+    .primary-button:hover { background: #0624A8; }
+
+    .connect-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      height: 44px;
+      padding: 0 16px;
+      border: 1px solid #0B38E8;
+      border-radius: 10px;
+      background: #0B38E8;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background-color 0.18s ease, box-shadow 0.18s ease;
+      cursor: pointer;
+    }
+
+    .connect-button:hover { background: #0624A8; }
+
+    .connect-button:focus-visible { outline: 2px solid #0B38E8; outline-offset: 2px; }
+
+    .text-button {
+      background: none;
+      border: 0;
+      color: #5A6582;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 6px;
+    }
+
+    .text-button:hover { color: #0D152E; }
+
+    #art-video {
+      opacity: 0;
+      transition: opacity 0.8s ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="min-h-dvh lg:grid lg:grid-cols-[46%_54%]">
+
+    <!-- Artwork panel: the hands clip sits as a print in the middle of the panel. -->
+    <aside class="auth-art relative hidden min-h-dvh overflow-hidden p-4 lg:flex lg:p-6" aria-hidden="true">
+      <div class="relative w-full overflow-hidden rounded-2xl border border-white/15">
+        <canvas id="art-halftone" class="absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
+        <img id="art-media" class="absolute left-1/2 top-1/2 aspect-square w-[124%] -translate-x-1/2 -translate-y-1/2 object-cover" src="assets/hands_clean.gif" alt="" hidden>
+        <div class="absolute inset-0 auth-grid"></div>
+
+        <div class="absolute inset-x-6 bottom-6 z-10">
+          <p class="font-serif text-[30px] leading-[1.08] tracking-[-0.01em] text-white">
+            The rules live<br />in the contract.
+          </p>
+          <p class="mt-3 text-[11px] leading-relaxed text-white/70">
+            Not in the prompt, and not in our server.
+          </p>
+        </div>
+      </div>
+
+      <svg class="pointer-events-none absolute inset-y-0 right-0 z-10 h-full w-5" viewBox="0 0 20 800" preserveAspectRatio="none">
+        <path d="M10 0 C 2 130, 18 260, 8 400 C 0 540, 16 660, 10 800" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.5" stroke-dasharray="5 9" stroke-linecap="round"/>
+      </svg>
+    </aside>
+
+    <!-- Sign in column -->
+    <section class="flex min-h-dvh flex-col px-5 py-7 sm:px-10 lg:px-14 lg:py-10">
+      <div class="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center">
+
+        <header class="flex items-center justify-between gap-4">
+          <a href="index.html" class="flex items-center gap-2.5 text-ink">
+            <svg class="h-6 w-6 text-royal" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M16 15C10 4 2 5 3 12C3.8 17 10 19 16 16Z" fill="rgba(11,56,232,0.10)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M16 15C22 4 30 5 29 12C28.2 17 22 19 16 16Z" fill="rgba(11,56,232,0.10)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M16 16C11 17 6 22 8.5 27C11 29.5 15 23 16 17Z" fill="rgba(11,56,232,0.10)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M16 16C21 17 26 22 23.5 27C21 29.5 17 23 16 17Z" fill="rgba(11,56,232,0.10)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M16 10V25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span class="text-[15px] font-semibold tracking-tight">Glasswing</span>
+          </a>
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-white px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-muted">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+            Preprod
+          </span>
+        </header>
+
+        <div id="auth-entry" class="mt-10 sm:mt-12">
+          <p class="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-royal">Admin sign in</p>
+          <h1 class="mt-2 text-[40px] font-semibold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[46px]">
+            Human authority<span class="text-royal">.</span>
+          </h1>
+          <p class="mt-2 text-[13px] leading-relaxed text-ink-muted">
+            New here? <a href="index.html#platform" class="font-medium text-royal hover:text-royal-deep">Start with a test vault</a>.
+          </p>
+
+          <button type="button" id="wallet-open" class="connect-button mt-8" aria-haspopup="dialog" aria-controls="wallet-modal">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="3" y="7" width="17" height="11" rx="2.5"></rect>
+              <path d="M6 7V6a2 2 0 0 1 2-2h9" stroke-linecap="round"></path>
+              <circle cx="16.5" cy="12.5" r="1.1" fill="currentColor" stroke="none"></circle>
+            </svg>
+            <span class="flex-1 text-left">Connect wallet</span>
+          </button>
+
+          <div class="my-5 flex items-center gap-3">
+            <span class="h-px flex-1 bg-ink/10"></span>
+            <span class="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">or</span>
+            <span class="h-px flex-1 bg-ink/10"></span>
+          </div>
+
+          <button type="button" id="demo-open" class="demo-card">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-royal/15 bg-royal/5 text-royal">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.7c0-.6.7-1 1.2-.7l7 5.3c.4.3.4.9 0 1.2l-7 5.3c-.5.4-1.2 0-1.2-.6V2.7z"/></svg>
+            </span>
+            <span class="flex-1">
+              <span class="block text-[13px] font-semibold text-ink">Open the dashboard</span>
+              <span class="mt-0.5 block text-[11px] leading-relaxed text-ink-muted">No sign-up. Connect in the app. Your vaults only.</span>
+            </span>
+            <span class="text-royal" aria-hidden="true">&rarr;</span>
+          </button>
+
+          <div class="mt-7 flex items-start gap-2 border-t border-ink/10 pt-5">
+            <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="10" rx="2"></rect>
+              <path d="M8 10V7a4 4 0 1 1 8 0v3" stroke-linecap="round"></path>
+            </svg>
+            <p class="text-[11px] leading-relaxed text-ink-muted">
+              Glasswing can only pay allowlisted addresses, inside limits only you can change. Your key never leaves the extension.
+            </p>
+          </div>
+        </div>
+
+        <!-- Connected wallet -->
+        <div id="connected-panel" class="mt-10 sm:mt-12" hidden>
+          <p class="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-royal">Wallet linked</p>
+          <h1 class="mt-2 font-serif text-[36px] leading-[1.04] tracking-[-0.02em] text-ink">You are the admin<span class="text-royal">.</span></h1>
+
+          <div class="mt-6 rounded-xl border border-ink/10 bg-white p-4 shadow-card">
+            <div class="flex items-center gap-3">
+              <span id="connected-icon" class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md"></span>
+              <div class="flex-1">
+                <p id="connected-name" class="text-[13px] font-semibold text-ink">Wallet</p>
+                <p class="mt-0.5 inline-flex items-center gap-1.5 text-[10px] text-ink-muted">
+                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                  Connected
+                </p>
+              </div>
+              <span id="connected-network" class="rounded-full border border-ink/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-ink-muted">Preprod</span>
+            </div>
+
+            <dl class="mt-4 space-y-2 border-t border-ink/8 pt-3">
+              <div class="flex items-baseline justify-between gap-4">
+                <dt class="text-[11px] text-ink-muted">Address</dt>
+                <dd id="connected-address" class="truncate font-mono text-[11px] text-ink">Unavailable</dd>
+              </div>
+              <div class="flex items-baseline justify-between gap-4">
+                <dt class="text-[11px] text-ink-muted">Signs</dt>
+                <dd class="text-[11px] text-ink">Vault creation, close, reclaim</dd>
+              </div>
+            </dl>
+          </div>
+
+          <p id="network-warning" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800" hidden>
+            This wallet is on mainnet. The console runs on preprod. Switch the network in your wallet before you sign.
+          </p>
+
+          <button type="button" id="open-console" class="primary-button mt-4">Open the dashboard</button>
+          <div class="mt-2 text-center">
+            <button type="button" id="disconnect" class="text-button">Disconnect and use another wallet</button>
+          </div>
+        </div>
+
+        <p class="mt-10 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted/80">
+          Preprod &middot; test USDM &middot; no real funds
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <!-- Wallet picker -->
+  <div id="wallet-modal" class="fixed inset-0 z-[60] flex items-end justify-center sm:items-center" hidden>
+    <div id="wallet-backdrop" class="absolute inset-0 bg-ink/40" style="opacity: 0; transition: opacity 0.18s ease; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);"></div>
+    <div id="wallet-dialog" role="dialog" aria-modal="true" aria-labelledby="wallet-dialog-title" tabindex="-1" class="relative w-full max-w-[356px] rounded-t-2xl border border-ink/10 bg-white p-5 pb-6 shadow-card focus:outline-none sm:rounded-2xl sm:p-6" style="opacity: 0; transform: translateY(12px); transition: opacity 0.18s ease, transform 0.18s ease;">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-royal">Admin sign in</p>
+          <h2 id="wallet-dialog-title" class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] text-ink">Connect a wallet</h2>
+        </div>
+        <button type="button" id="wallet-close" aria-label="Close" class="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-ink/5 hover:text-ink">
+          <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round"></path></svg>
+        </button>
+      </div>
+      <p class="mt-2 text-[12px] leading-relaxed text-ink-muted">Pick the extension you sign with.</p>
+
+<div id="wallet-list" class="mt-3 flex flex-col gap-2.5">
+        <button type="button" class="wallet-row" data-wallet="eternl">
+          <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABXWlDQ1BJQ0MgUHJvZmlsZQAAKJF1kM8rBHEYxj/rRytGFMnBYQ6bg9iE5KYlpBymtcpymp1dS+2ur5mR3Dk4kYMckbg44+jgD1DKQZQrR8plbeOdXdpF3np6Pz09329PL1RpplKZGh2yOdeOTozos/E5PfiCRgPNtBE0LUdFDGMKme/9c97vCPj7tsf/KxY+Xr88yI91nYxnn2Mzxt/8j6lPphxL9ocoZCnbhYC0wVhzlc9KuNWWUsIbPqdLvO9zosRnxUwsOip8Jaxbi2ZS+Em4O1Hhpys4m1m1vjr47bVUbmZadp2oA4coE4z8kxkoZkZZRrGOzRJpFnHRiYijyJASniSHRZhu4T56RYP+bX/frOwtH8DQK1Rvl73EHlxsQft92QtJrmkTzq+VaZtFq1pUtbAEr6fQGIeWGzntvLPQ31dqrw1D7aPnvXVCcAcKu56XP/S8wpE8foCrlU+/62VfbuQe3wAAALplWElmTU0AKgAAAAgABgESAAMAAAABAAEAAAEaAAUAAAABAAAAVgEbAAUAAAABAAAAXgEoAAMAAAABAAIAAAExAAIAAAARAAAAZodpAAQAAAABAAAAeAAAAAAAAqY3AAAJbAACpjcAAAlsQWRvYmUgSW1hZ2VSZWFkeQAAAAWQAAAHAAAABDAyMTCRAQAHAAAABAECAwCgAAAHAAAABDAxMDCgAgAEAAAAAQAAAECgAwAEAAAAAQAAAEAAAAAAHh+/UAAAAAlwSFlzAAALEgAACxIB0t1+/AAABMRpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IlhNUCBDb3JlIDYuMC4wIj4KICAgPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4KICAgICAgPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIKICAgICAgICAgICAgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIgogICAgICAgICAgICB4bWxuczpleGlmPSJodHRwOi8vbnMuYWRvYmUuY29tL2V4aWYvMS4wLyIKICAgICAgICAgICAgeG1sbnM6dGlmZj0iaHR0cDovL25zLmFkb2JlLmNvbS90aWZmLzEuMC8iPgogICAgICAgICA8eG1wOkNyZWF0b3JUb29sPkFkb2JlIEltYWdlUmVhZHk8L3htcDpDcmVhdG9yVG9vbD4KICAgICAgICAgPGV4aWY6UGl4ZWxYRGltZW5zaW9uPjEyODwvZXhpZjpQaXhlbFhEaW1lbnNpb24+CiAgICAgICAgIDxleGlmOkNvbG9yU3BhY2U+NjU1MzU8L2V4aWY6Q29sb3JTcGFjZT4KICAgICAgICAgPGV4aWY6RXhpZlZlcnNpb24+MDIxMDwvZXhpZjpFeGlmVmVyc2lvbj4KICAgICAgICAgPGV4aWY6Q29tcG9uZW50c0NvbmZpZ3VyYXRpb24+CiAgICAgICAgICAgIDxyZGY6U2VxPgogICAgICAgICAgICAgICA8cmRmOmxpPjE8L3JkZjpsaT4KICAgICAgICAgICAgICAgPHJkZjpsaT4yPC9yZGY6bGk+CiAgICAgICAgICAgICAgIDxyZGY6bGk+MzwvcmRmOmxpPgogICAgICAgICAgICAgICA8cmRmOmxpPjA8L3JkZjpsaT4KICAgICAgICAgICAgPC9yZGY6U2VxPgogICAgICAgICA8L2V4aWY6Q29tcG9uZW50c0NvbmZpZ3VyYXRpb24+CiAgICAgICAgIDxleGlmOkZsYXNoUGl4VmVyc2lvbj4wMTAwPC9leGlmOkZsYXNoUGl4VmVyc2lvbj4KICAgICAgICAgPGV4aWY6UGl4ZWxZRGltZW5zaW9uPjEyODwvZXhpZjpQaXhlbFlEaW1lbnNpb24+CiAgICAgICAgIDx0aWZmOlJlc29sdXRpb25Vbml0PjI8L3RpZmY6UmVzb2x1dGlvblVuaXQ+CiAgICAgICAgIDx0aWZmOlhSZXNvbHV0aW9uPjcxOTgzLzEwMDA8L3RpZmY6WFJlc29sdXRpb24+CiAgICAgICAgIDx0aWZmOllSZXNvbHV0aW9uPjcxOTgzLzEwMDA8L3RpZmY6WVJlc29sdXRpb24+CiAgICAgICAgIDx0aWZmOk9yaWVudGF0aW9uPjE8L3RpZmY6T3JpZW50YXRpb24+CiAgICAgIDwvcmRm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" alt="" width="24" height="24" class="h-6 w-6 rounded-md" />
+          <span class="flex-1 text-[13px] font-medium text-ink">Eternl</span>
+          <span class="wallet-tag font-mono text-[9px] uppercase tracking-[0.08em]" data-tag>Checking</span>
+        </button>
+
+        <button type="button" class="wallet-row" data-wallet="lace">
+          <svg class="h-6 w-6 rounded-md" viewBox="0 0 800 800" aria-hidden="true">
+            <defs>
+              <linearGradient id="lace-gradient" x1="400.05" x2="400.05" y1="798.772" y2="-1.228" gradientTransform="matrix(1 0 0 -1 0 798.772)" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#18bffb"></stop>
+                <stop offset="1" stop-color="#2072f3"></stop>
+              </linearGradient>
+            </defs>
+            <path fill="url(#lace-gradient)" d="M638.4 0H161.6C72.3 0 0 72.3 0 161.6v476.9C0 727.7 72.3 800 161.6 800h476.9c89.2 0 161.6-72.3 161.6-161.6V161.6C800 72.3 727.7 0 638.4 0"></path>
+            <path fill="#fff" d="m396.6 183.8 16.2-28c10-17.5 32.3-23.4 49.8-13.4s23.4 32.3 13.4 49.8L319.9 462.4h112.9c36.6 0 57.1 43 41.2 72.8H143c-20.2 0-36.4-16.2-36.4-36.4s16.2-36.4 36.4-36.4h92.8l118.8-205.9-37.1-64.4c-10-17.5-4.1-39.6 13.4-49.8 17.5-10 39.6-4.1 49.8 13.4zM256.2 572.7l-35 60.7c-10 17.5-32.3 23.4-49.8 13.4S148 614.5 158 597l26-45c29.4-9.1 53.3-2.1 72.2 20.7m301.4-110.1h94.7c20.2 0 36.4 16.2 36.4 36.4s-16.2 36.4-36.4 36.4h-52.6l35.5 61.6c10 17.5 4.1 39.6-13.4 49.8-17.5 10-39.6 4.1-49.8-13.4-59.8-103.7-104.7-181.3-134.5-233-30.5-52.6-8.7-105.4 12.8-123.3 23.9 41 59.6 102.9 107.3 185.5"></path>
+          </svg>
+          <span class="flex-1 text-[13px] font-medium text-ink">Lace</span>
+          <span class="wallet-tag font-mono text-[9px] uppercase tracking-[0.08em]" data-tag>Checking</span>
+        </button>
+
+        <button type="button" class="wallet-row" data-wallet="vespr">
+          <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAHhlWElmTU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAAEgAAAAAQAAASAAAAABAAOgAQADAAAAAQABAACgAgAEAAAAAQAAAECgAwAEAAAAAQAAAEAAAAAA0+AoUgAAAAlwSFlzAAAsSwAALEsBpT2WqQAAGtVJREFUeAGVWwmQXcV1ve/992fTzGhBOwNGSMhiEUUlVcZgx4gUYOLChQNWmeAUxhQhW8VmsTEGDBMKiBMK22CKBEIgDksFlAQLEqAMpASWWW2LSEiMECCE2IRGSJoZzfr/fznn3O733wyL7Se93923b9+t7729/D+J/Q7PihVntzU6Bw+ojeZLM8sPbVhymOWNAyy3+XmjMbtuliW5dSeptTQaueV5Hqh7nS3BCrgZ8QDVy77Y1UAlCfiAogasemMcOAPgO5ZYvhdj30W5FSQ2NBrJK/UseXm8f+LNN998ekQDfosP8viNzx+e9OVj89TOAMPjIMwiyNNlCVhL4Cg0SirNf0GL2BYD4qovGoFql3A/aozGgQJsQPxoIRrI3ERBjgbZDFjDXsdkPFmzxr2vbXx2LYEf93ysAT53wsrlaZZfAUVOTdJKtalwbhSg0ahbvd4oFG80JETTMOAMj/B2oSxZNsLMu2hOl3Uq5fixjMZUF4ZObWsAPqIiNBJ5Nhq1CbN0NUS86rW+pzdEvKllHDcVbsefdPp5eZpcDdJz6KZ1vMPD+2xgYNCG9u2z8bExq9VgAHCg4u7KIJPDIBAgEqZKrLtqkU0ZGjFj39Qy4gY4PI9Pmiagi39op5XUqllmLS1Va21ts2o1o4PSWhCnvjNJ08tf3fjsrRo45eMD3FesWJHlLftdC8LfZhRypnfv3mNvvf22lK/XEenhIfMPPGIMpdWFMAFCE8tbnMUPHfsBYr8JwBCajJOmqbW1tVp3VxeM0QLeQiDadQfN67hszZo1tfKIrNxgPW+dfU2apN+uYyZrtZq9vu0Ne/fdHZplEuc79Qk6F+DCLuhQH7gTludsYfbQoFg0goxBoAYBqg60WXK0D2HjQ58PM+TIyKiNjo5ZZ+c0m9HdTW+BE9jF23YMk9rFZUKVcuO4k750HqS7lhM0MVGzzS9vsffe22kJ3I1CczQZNl9vU3j9Ux+RhBgqAYcYYazwUecjBUJdA1VHH0tHEV78KFA5toRA1DjE+ZiNjY3bBFJBe3s75OfkJcfOmLv/O3t2vvWrgl6sMOFZpf6/lqeza3DzzZu32Pu7d3/ojMcxv6mkUJpIlIXgpUkuxkvRSdilkaWq8IpRqDQB9PGCR4HiIdLe1mazZ8+yDLkCQ3ZavXb8K5ue30g0+XNvb29qSaM3scpsEnrjje1SvlKpgGhz5qJlZWnwVkkxVI94zTY74nhy1itYMciRC0UCDrod30vSEBPgxX+xP45gZAqNIwnUA8+F944iYe9F8mZOw785SZZdZStXyvs9BLKZn4EprgZCtmfvXsT9Nrk90T/4RJahFLcynpg4+wCOvWEE+oCDRmxHgQUjvHgxL0IK+KHOgTKsKiTHDj7qUBknizDWx8cnkBRbsUJUib54Tv/go/3vbX9THtBI7Axo3FrHcvb2O+9oXQdrkitekucTebFs9pdwA9DxHM5BcRwHaUa9UhAsYM6FnFRrlmxOhkUejhj7yljOVz1w7cHBQaEiJbY00uRMNtJjVq5sx/blOK7j+4aHhaRMz1HkoJJVEhOpkgJlHOIG5ELQ0I9ChDTcaQhSVN1QPtqBXneSEkP8RUVsIivvIzzQCAO932lRHC4DnhRrkh+gFT09x7Rn1T2NHih/ELa6NjQ4pJ1dBcgxeTlpaSCYs/E2+4gX2AiotgBlaBM/1rwEtUloztVBkzqawz4ADhII3pSukAsMlCBBgXsaGqENoQDMRZ37VQ7IarWJpbBOJ3dww8Mjsg6lmqyak5vMOwjLtd3/F8Ygnvd+mImauqg2CRmNOHAKWmFl9BOlaTgSmPpEQ3ja094YKMQcn8AOWQIn07ClOyTDZC8hQYbA+PiYEwZmEjYtzqwpmNrAd3LNQhByCAis+hNqTgggVuITBkibAC/qkUIgWBrCxPUhVKRgGR5ljOYgCe5kyQJ5AAtf47AMee9IWoiHGnWCDA8TotYsQjt6BklFAVmPDwY2pwbAKA45xhGlcariA2iaq6KrqICG90cOsSwwQkXFVPYRuVTy3EKpiI8XBsjzRWxwS8pVIJhHCHFcVMPbbs9IRDBxJ5FYiSPRjqDSgKYZ3UU5TMtRHEZSeDmUpzunUSYU+4gEuII89gOm0Sz5RHjgBVydKDkuTXsynJ3noaK9vh9SpvADAc8HTs4/AdM514nrM/Ch4HxCM9SiEurCWPRSaGKh7rihHQgQhTh01aZCHMdh6sS4MFZtdMl1OcwpBjAG8IlaOAPKkOe1+RlwpzsCPtEnkpFBpCCCIFqODadZDOVITqPLICnVF0UtIaJKWk2Iq+GwOFIl6EmZgOs25+YIvUFJ4pFYTNpRZEEjj0gUQNLTBLAP2/4szxutJCC3IClsHV06FwsNb5Yq5D0pSVIb/BcflfgohpXoCOofDiWeqxC7ogKigIZTQm/oaLY5gv0Yzz4WDsI8MHDYcrdnNcpGKA0gygk2xbBkN7tpACE5mYIaB/BwNIb9NJA4HG8owiwE8qSMs3ibLigEi/1hSGmgCEhukvSW+HuLpNDhlgbcDcF1fGRk6nVfIBAHUkbJ0WpZVgkTGwzljBwTODgfdmewRgtJFGQoFR8UHFbDsXj54cvsnLP/xBq8/lInPydpJasODg3ZjTffbrv37DUepBxlMp6PbMLkjqJZEjK043hic4WaMb3brrz0AuvqmlZ4LAVymTSIuhs3cnfceZ+tf3ETjIA5Lk8c0KIHALeFIeCWBpWm7k0BU1hx67btdsiSxXbCimOdy8d8zpgxy75x0eUwAGlAKRRNAalk4FMSvOAWBSB9DlJC8fDkPuWKy75lf3nOGez92OexNU/Za6+/4ZMAzHIiZb2QB/wqCw9c0ksA3WvP7gF0oiWJKLxfhPB25ee/eM5OOulEm4YblpExbCnriY3hcmkMGyuVtdwmcKo66qjDbdv2d2zdCxus2tIibam2rA56EoaK8qVwmC3W5eYFPPZzBQAf8D/zK6fb5d8930bHyRf8a4E/ZMBBTzAccOzVrdvtq1//a+vv36XZdw9zXuIHHtO7p8NLKBXytrwDOtMRCCkLKwAgPELyauyiS660oZEJS6vA4kEa8o1jP+kvzt0SJLErv/cdO/LI5RAMuy4qKCUZEnypMBVDNk+bbTcE+3gHwT5m+xQ3OnVbDlpXXHEJjO3Kj0N5Ko3olAyGi700S2xouAYZ/xaybi+MT+MyscsQpMt2NDR4VBYcsLiXinMPtGcvPQAPBRQSS7YTy2CEl7e8akNDw/yCwvpQf2dHv82bv7/VMBYgvRSqs6vdli79pD38yM8gaA36U1FnHBWTkhLIFW22OQvky71Jjnu9Trvhhuts8ZJFhqs+qyMxihcE5Zw98+xztmnTZtsGl//Jnffaqv/4qRKx8wMdPaRJ/iQLD0Au4UWJnP33jv28fH4CVLfhJohfZgBNA8JoJRFAgA83h+kZLkwsTDDX//AH9sennYLs7NiOZ7iHM7vttrvsmmu+j+vqNpGM9KY0mk1ZH1giwrPJuF1+6cV27rl/ioNagAci7SD50/sfsosuvACewCOu7vyspcqwiySLCoR34pz9A3oWIj/A8NCnMq9ncW8OIK09gOOw0GStMGOhTpJiAqUzZPgsq8oQzz/3Szv6mONs9pz95JbRE+iiRyw/zLa+/qb19fXBCBBMbh9mPNQFY32KN3DZ/cIX/sjOv+CbiPu08DDSp0Nt3LTFLrroQt3+8qaHk1GpIBZEh4q7vHJ5Go1GBYyXu9Onew5gkkUO4Gx6p7BKCkdXdKLuliIICehKVVh7165d1nvlFdb//qBCYZxJiUmKMVrP7PwLL4T7HqIvUZKUX1gwHPCKRoYCtLRkkqbXa9By8eKl9o3zL0RizUTL6WJPAgPs2j1ovb1XWv+u9xGanPEoWzQk6AjmhpAxaOQwiWw7jHsBmUbhABhRApGQhFz5KDDRvY7rQynR2tZh6379a7vxRzca9MbqwIzsGXoYe6dZc+ba+d/6jrW2Y+0mLxpBygdDyCDKYqCdwau4merAmItt1tx5tg9x76uMl+Rx4w03guc64UVaLElb7sGkqzZKqcg2ZecbPCPoXZm3/8G9gMoLuJFxZ+BA+QzwOTgYhoLLehQ+EEI/w2HTxhdt9tyFdsihywyXLoXL0hN6Dtwf+FV7/vnnrJLh25pCmCiUG50CTuDC4uxz/9w+D/fH/UxBh66Pofbg6gfs9ltuRpbHrY7kiRPmsvnME9ZUNHqDtFASnK4kqDYVDoEvZV04uggVj4LRukFYME1h6TTF7apmEzNa8fo/3fQj27B+M84YDIP45liezE798hl27B8cr4TlXkBPCC/HI36ZzIjzJeByDEMp0iHN9aB9y003CDetwJCM+fC6J7h3+aoTZJbcNIa7PfWKyyJh2hbRCJ4kaZOgvAY0jcDY5UvlaQx3uSrqYAp4Vm3FMrrXbrz+7zwfgChddxwbJu4P6lisz/mLb9qC/T+BWUVnUD6Ox07XFiz8hHCI6xssDyW6PXPMj6//Pu73B6wCXjGHJJgIyuTGdBlhGcmncI4hwAnVy9zPuhsklfIMAQBoGSLRZVxhtAsCTtSJe8xGq0MiDMustW2abX5po91xy03IBZg95gMoT0PsG81tJvLB1877G7gvl0WPWY7LUadLn4W+GcBh3I9GD1JOadgdt95sm/teshbkEirtXke+ToeGjHmJOviLvkKfkl6FZ2MjNHfhkl4mJ56Th/ZxMXfLMO4lZCRQCgF5AK2sNxgr9DPGX93SZ13ds23R0mWlpdF3bwt69kecN+ylFzfAbp7B+TX7F08701aceDK+xeFmJ7xc8uBkjz70oN1/379hKW13hcmX8S9FKAdlcLljvBd6cGKhFQ3hRYpDFXIA0QHItPdHxffi8aCAQRrgRH0wCaDNkfCKcr8vowDDtdldwdhVd/+zzT9wsS1ZdgROlOgLD3S3k7640l599TXbuH6dSB5+1KfsxFNOV9IjLXoluSC3Amej3XfnbQh1HrMxo3yoLDFYYACdmv9wyUmAG0MbOlLCQyN4jHs9GgxdOgsQTajqgHIlF5EXmLuS4k6zHtyNCYjxpxCgW2JGGZMQdnhkzO667ce2c9cemwDxuJSNYoVopK122lfPs+mzZtuMmXPs9DP/TDA/S3jy5Jh+jL379puwBR4Pce888MUOZGT+YRshJPcPoRA8U8sgJ5EhApgmkV4DWE64PAYhMBshICBmlUKjB30+gHC5OQ2iwU1CbozJcMWjxmBbiunbs7vfBnE3cNhRn8YGBncLUIruDY+3aV2d1j1znn3yiN9XqMj1MYFc7jh5+AGOrfrJP9pLG9bhO73g+pDBE14IASoiN4AcKtlkzdvK9uyhs/ADD3eCM6bP0GmQXHAf4DtB8AQSLeOl38W5ggS61UjYLei4xAdMxMnAmWhJAd2W1syef+ZJ61m0zD59wim4VQKKGCHJISyWHXk0AGaD3Ofz4XD0Y2drax9/2H757M+R9LoAl1AQPiis2yJaCW+C34yxzHHyRB7TEUlt1qE8hkgXGJQQfvhSzzoOeYp9dZUUkSHYdgVdSTL3dvQQUQcOjUMjcHkRE8hDQXRgwu7ukQfvNZw5bMHBhyIBkjH78cATpj74eY9t3dxnjzxwH9weMw8XlxyS3LGdB+MdL5SNlzqJLnd4awU45HGD0CMIo+aBsfRiroCnkqTkRRldOCrs7h9jCCXDgDGvuPdSOSDGo2ISeUCblFag4622Yebrtvref7GhPZ4PtLmBIfwiw0ud7yH30MAee2DV7Vg+6xqbgAZzS/ll7JMvd5fOn7IEWJDP9yu4E4TMlDtlbuAEhfxG5amf9gEygmaQVuIse4xxuWPbl5ymws48JEAJQiMxIeENRqDgxjfDSQ37g3fwO6NHH7hLrhoTojZKMITa9Aa48aMP3IOv6N/DsE6MxX4h0BE9JE9DAhR/liEJywg8m+h84nLlqOPSV0pKp6l5THoiBOC/ihHfHdGFXWkNgiHo3txacrMCzs4kGEkGEswN5qEAHLpb/JRbIh+0V+3/XlhnCw581A791Mk2jM0OPVLehw+e79c/86itf+GFEPfgS55EkuvSlYEol2e802LgBfoKgYQwhCPh4skSQzmEkYLRnqsIhLwUMW0wCRoWJmth3vBYcwNQYYUEmEh5CcOBFCoYhO4lA2AM6jE3uBHRxYcCgDjjM0NSfOKxR2z2/IOsYz4OTcwHePDzPut/o8+eePxnmPAO8OUskg9loeKUFoREjEkP8AZ5Q0ms/QmU50RS0wSrjXIDPv3BaKB7v8hpQkkLyXE8xZIzQOXR5QrI7aMybgTPBTwAgSlerrsKC7qYDjKMP39zltwPyHUxrXDjBGGQcCNT7cD2OLXHHvpPy0d3474AdwacnZHd2O39F7bPXD47MIbJD+OKl+s+aCZ0f77kQSOxxMvwY70IAcrpoVCEb5xATpReWiUdgAY57pPQCMnBl7tofcAxMO7X5QkYnIKR18EkhkNkIHwSp5eEuZOF4QWYrQoE3dG/x55+fLUdffJZnAh75rHV9t6uvVZt5T7facobNXWcnJjpaa3gAdycRXcnHrxCKxE8QB5CjwC6nIclVUHprg+dMBb4Y/h6POnH+PkUpBnTUfHg6lKKRnHFlVlp7ai0hKbVHT/mgiKkQBr+hn4qULcqjLCpb4st6FnLHtvY94pV2zpdeXqXjMp85K7vyxzGU2guaQ30MbCpFcIAP+mV6wufdcK0FYaINAT+Uz00IDIN5S8ae6nFDnQeISAUYKy4AFQYlqKShMu92MaQ2FZf0xDRQziGdW5cZAxIwDwgMaiEPKEF3zU8hR5k4lb8+JxXY1BeNKKAEts9hzMvhekBNBD3/cwFlFdKggeO3nzEinrzYKJhzEGEo4TsKcOnwdvq9N2snuTb8f0YWGmEBFI4KPnRE+LrBvE2lXZDNIUOxgkGo5BSRr5HwfhSELhzijUeCjSkFBSokgcNzZmhB9AsxJbUgFOLoDAVZy9osNsNwOzPEejBzNMAdHchUH6GCx8AeXGqHJBXQDF5HV8n5JuicWVZmoAzCMF99sMMQzgqJIXlAcErKPhUrxCMcDAnrmi5gJROLo0dCM0OJL2+PaURvU3lWXP3p7JRcZTM9KDtqwH69ACf00xbEpU7HIZBLGUVJFkYQMkcYYTN0vrMasmmRsY1FIpTWFkuxgipQXHAaQz1s8TrxgC+4t+9QYYolGcfXrU5CxQaLwRhS4ZgyYdwKiTpffaBIOUZ6zkTXCiVB4CfwwgyH4hJNzb4lJRPqDw7hUl6+Fk9Dho0Nn8MjlzxCq74a1smGuk+qDmNvw+kEemKEiiUrkRUxksZI8SsG4SuC8PIIAGHxisMQppQtHigKITzlSIYR3Mu1YFF4cMmh26vjQ4N6K/MRGVBUzJztllRA94QZl5xH+DcL7S3YYn1KRhKqtWXs/Fdw9ttVstW/FTmCG1jgRx3hbAECHLGUWI2tURyVkszS6XZjqX6dH/gXhKNp4QkejCKjECl9R8FZpNAtPUUs8ZZghGQA5onuoAEkdxILILiVJrUaQwYr5hEuDsNRfdv7+D1PC1nr0+klTdT/YFR3dY0eCtJa9ILWGr2ODC8FLOoAybv4EyjHhSTslBeSSYYKtbpCdE7/LzgGxfWtW9XcqIXhZwTDCvj0sB6XRbRCpNTyBfkoIyFnAWM4ZJYx7RpOKLjPEGDpekTT6/64Qilh2D5PY3GxHiOpSGDIK5UVJgWxxvDIiqrEnAyobIsI3P0+YYqCsySOPEN/UX+IE8sgTCelk0qG4SPdFWKrvdFJeV5gW+ECTfKG+gQbxZuoFJ6eA0/iGwk/07dIZnZW8u6noOF/psGYB7gd3+QAP/x8h9gBfFQZ9uTlivpyoW6cFxQzwEOJ74bBvSLMPE+D7toIC8pdNOQoQ+0qSD7okxeop994KF2LIFLh585cyY8oAPK48vdJPmftfd3PQWwG8BWrarjK3/8dVhtZ6M2im122CzAABIAqtKFfBZYhroEcYa+fLlwNEZZONY1U0H48gxNMhzwqESRg7irAy3hsw+vboUIK9NSH3GJQ5lDXXLzK/YufHk7B3dxo9g/TfRjv9Rr1qtEAEr+7N3x8s7p85ftxZhTQAhnnHa5pAsbNg9UjO4e32L9Z3xT0CgY6xRmcpuKSchgTIiJdngFi9JIj2ZDNU9wMD0eTEeRKB1OmO8V2EfduOzVrROzvmD+HOyl+OOCMey98gufWnXtwyKDD0jYfAbe7ftV94LDp8HlP0MF+G0PlSjcllaXor7k+SxQSc64v1Fxho3Xm6VmU4qGGaInsV3AWGMfZcKHljQvtMkJitMfy0aQf3Jdh1F8v0BT5zZ9RrfNmzMLfwmE30A3EPb12nVr77vq70k9PpBu8rOke+elMN0/5LUxGHAMf4+Hb2tb8N07FYJQZE3ZFBIUVm0KS9djHxVQxREdI9S9P2joMOKW8TmUY2KpOhvhBa5kAIQycNHmDzbCnMPmqXV0tNvChfNt7n4zsX2A29dG4Pr167IdyWWkXn7EpgyI9Z6jv3Yefup2dVLtwN/Y4JICL8/62E0jiTBj8+ASsjc8INf9HF2fMLZZeuwrPJhuGBKEUXCFSJO91JJm+IBCVMlhvg1O8Aea+DWzZpinPR1n4eIp9r18q9gDtGaptbdW8Ns3sIHiSX0ESW94J/548vK193z31qhbuWxKUIaGes/RZx1ZrXZ8D5n81LSls8pLDV508IJDF58wiF888JKCecIN4ttjhISWVEaZ1z1JhTygmWfdZ5YHNz1we1VhBC5ZWrNhjBTKcp+LTaxKbomZ39nmlUbKa418AkqPoQvvxL4JhMTqNB+76sm7L/nd/3TWpfHPgz/7V5/N09avJFnlc7iFOQhvN297eSvjx2MoTgNw1mWIoDQNwvwQcgRnXV9WyBOaoaJESFbQXLOOTy89lqk429wV6pUx0EYpb8Dyndd5s1cbrOT1rYjdJxDv9z5z9wW/cA0++jPa/aMxSj09x1zQ3tI5rQdf8yzFlmoJEsNy/NRwES4Z5uNMOx3rfCuMgj+fz1qY8Oj6uthU/mCSRBig7iV3BdQ4GsIZUSA5BxTm44aI4dDgF2sDoILfoNT6kejeRWrfjgDflNfrLyVZy8v4bdb2Nf/6daT83+75f86R0ql8mGEYAAAAAElFTkSuQmCC" alt="" width="24" height="24" class="h-6 w-6 rounded-md" />
+          <span class="flex-1 text-[13px] font-medium text-ink">Vespr</span>
+          <span class="wallet-tag font-mono text-[9px] uppercase tracking-[0.08em]" data-tag>Checking</span>
+        </button>
+      </div>
+
+      <p id="wallet-hint" class="mt-2.5 text-[11px] leading-relaxed text-ink-muted" hidden>No CIP-30 wallet found. Install one, then reload this page.</p>
+      <p id="wallet-error" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] leading-relaxed text-red-700" role="alert" hidden></p>
+
+      <p class="mt-4 border-t border-ink/10 pt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-muted">Preprod, test USDM, no real funds</p>
+    </div>
+  </div>
+
+  <script>
+    const WALLETS = [
+      { id: 'eternl', name: 'Eternl', installUrl: 'https://eternl.io' },
+      { id: 'lace', name: 'Lace', installUrl: 'https://www.lace.io' },
+      { id: 'vespr', name: 'Vespr', installUrl: 'https://vespr.xyz' }
+    ];
+
+    const BECH32_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+    const BECH32_GENERATOR = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+
+    let connected = null;
+    let busy = false;
+
+    function bech32Polymod(values) {
+      let chk = 1;
+      for (const value of values) {
+        const top = chk >>> 25;
+        chk = ((chk & 0x1ffffff) << 5) ^ value;
+        for (let bit = 0; bit < 5; bit += 1) {
+          if ((top >>> bit) & 1) chk ^= BECH32_GENERATOR[bit];
+        }
+      }
+      return chk;
+    }
+
+    function bech32Words(bytes) {
+      const words = [];
+      let accumulator = 0;
+      let bits = 0;
+      for (const byte of bytes) {
+        accumulator = (accumulator << 8) | byte;
+        bits += 8;
+        while (bits >= 5) {
+          bits -= 5;
+          words.push((accumulator >>> bits) & 31);
+        }
+      }
+      if (bits > 0) words.push((accumulator << (5 - bits)) & 31);
+      return words;
+    }
+
+    function encodeBech32(hrp, bytes) {
+      const words = bech32Words(bytes);
+      const expanded = [];
+      for (let index = 0; index < hrp.length; index += 1) expanded.push(hrp.charCodeAt(index) >> 5);
+      expanded.push(0);
+      for (let index = 0; index < hrp.length; index += 1) expanded.push(hrp.charCodeAt(index) & 31);
+      const polymod = bech32Polymod(expanded.concat(words, [0, 0, 0, 0, 0, 0])) ^ 1;
+      const checksum = [];
+      for (let index = 0; index < 6; index += 1) checksum.push((polymod >>> (5 * (5 - index))) & 31);
+      return hrp + '1' + words.concat(checksum).map((value) => BECH32_CHARSET[value]).join('');
+    }
+
+    function hexToBytes(hex) {
+      const clean = hex.replace(/^0x/, '');
+      if (clean.length % 2 !== 0) return null;
+      const bytes = new Uint8Array(clean.length / 2);
+      for (let index = 0; index < bytes.length; index += 1) {
+        const byte = Number.parseInt(clean.slice(index * 2, index * 2 + 2), 16);
+        if (Number.isNaN(byte)) return null;
+        bytes[index] = byte;
+      }
+      return bytes;
+    }
+
+    // CIP-30 wallets return either raw address bytes or the CBOR byte string around them.
+    function readAddressBytes(hex) {
+      const bytes = hexToBytes(hex);
+      if (!bytes || bytes.length === 0) return null;
+      const header = bytes[0];
+      const type = header >> 4;
+      const rawLengthOk =
+        (type <= 3 && bytes.length === 57) ||
+        ((type === 6 || type === 7) && bytes.length === 29) ||
+        ((type === 14 || type === 15) && bytes.length === 29);
+      if (rawLengthOk) return bytes;
+
+      let offset = bytes[0] === 0x81 ? 1 : 0;
+      const marker = bytes[offset];
+      let length;
+      let start;
+      if (marker >= 0x40 && marker <= 0x57) {
+        length = marker - 0x40;
+        start = offset + 1;
+      } else if (marker === 0x58) {
+        length = bytes[offset + 1];
+        start = offset + 2;
+      } else if (marker === 0x59) {
+        length = (bytes[offset + 1] << 8) | bytes[offset + 2];
+        start = offset + 3;
+      } else {
+        return null;
+      }
+      const body = bytes.slice(start, start + length);
+      return body.length === 29 || body.length === 57 ? body : null;
+    }
+
+    function addressFromHex(hex) {
+      const bytes = readAddressBytes(hex);
+      if (!bytes) return '';
+      const type = bytes[0] >> 4;
+      const network = bytes[0] & 0x0f;
+      const isReward = type === 14 || type === 15;
+      const prefix = isReward ? 'stake' : 'addr';
+      return encodeBech32(network === 1 ? prefix : prefix + '_test', bytes);
+    }
+
+    function shortAddress(address, head = 14, tail = 6) {
+      if (!address) return 'Unavailable';
+      if (address.length <= head + tail + 3) return address;
+      return address.slice(0, head) + '...' + address.slice(-tail);
+    }
+
+    function walletEntry(id) {
+      return window.cardano && window.cardano[id] && typeof window.cardano[id].enable === 'function'
+        ? window.cardano[id]
+        : null;
+    }
+
+    function setTag(id, text, detected) {
+      const row = document.querySelector('[data-wallet="' + id + '"]');
+      if (!row) return;
+      const tag = row.querySelector('[data-tag]');
+      tag.textContent = text;
+      tag.dataset.detected = detected ? 'true' : 'false';
+    }
+
+    function refreshWalletTags() {
+      let detectedCount = 0;
+      WALLETS.forEach((wallet) => {
+        const detected = Boolean(walletEntry(wallet.id));
+        if (detected) detectedCount += 1;
+        setTag(wallet.id, detected ? 'Detected' : 'Install', detected);
+      });
+      document.getElementById('wallet-hint').hidden = detectedCount > 0;
+    }
+
+    function setBusy(active, walletName) {
+      busy = active;
+      document.querySelectorAll('[data-wallet]').forEach((row) => {
+        row.disabled = active;
+        if (active && row.dataset.wallet === walletName) setTag(row.dataset.wallet, 'Waiting', true);
+        else if (!active) setTag(row.dataset.wallet, Boolean(walletEntry(row.dataset.wallet)) ? 'Detected' : 'Install', Boolean(walletEntry(row.dataset.wallet)));
+      });
+    }
+
+    function showError(message) {
+      const box = document.getElementById('wallet-error');
+      box.textContent = message;
+      box.hidden = false;
+    }
+
+    function clearError() {
+      const box = document.getElementById('wallet-error');
+      box.textContent = '';
+      box.hidden = true;
+    }
+
+    function connectWallet(wallet) {
+      clearError();
+      const entry = walletEntry(wallet.id);
+      if (!entry) {
+        window.open(wallet.installUrl, '_blank', 'noopener');
+        return;
+      }
+
+      setBusy(true, wallet.id);
+      entry.enable()
+        .then(async (api) => {
+          const networkId = await api.getNetworkId();
+          let raw = '';
+          try {
+            const used = await api.getUsedAddresses();
+            raw = used && used.length ? used[0] : '';
+            if (!raw) {
+              const unused = await api.getUnusedAddresses();
+              raw = unused && unused.length ? unused[0] : '';
+            }
+            if (!raw) raw = await api.getChangeAddress();
+          } catch (readError) {
+            raw = '';
+          }
+          connected = {
+            id: wallet.id,
+            name: wallet.name,
+            address: raw ? addressFromHex(raw) : '',
+            networkId
+          };
+          renderConnected();
+        })
+        .catch((failure) => {
+          const declined = failure && (failure.code === -3 || /declin|reject|denied|cancel/i.test(String(failure.info || failure.message || '')));
+          showError(
+            declined
+              ? wallet.name + ' declined the request. Nothing was shared, and you can try again.'
+              : 'Could not connect to ' + wallet.name + '. Unlock the extension and try again.'
+          );
+        })
+        .finally(() => setBusy(false));
+    }
+
+    function renderConnected() {
+      if (!connected) return;
+      const row = document.querySelector('[data-wallet="' + connected.id + '"]');
+      const icon = document.getElementById('connected-icon');
+      // The cloned Lace mark needs its own gradient id: the original defs sit in a hidden subtree.
+      const markup = row ? row.querySelector('img, svg').outerHTML : '';
+      icon.innerHTML = markup.replace(/lace-gradient/g, 'lace-gradient-connected');
+      if (icon.firstElementChild) {
+        icon.firstElementChild.style.width = '32px';
+        icon.firstElementChild.style.height = '32px';
+      }
+
+      document.getElementById('connected-name').textContent = connected.name;
+      const address = document.getElementById('connected-address');
+      address.textContent = shortAddress(connected.address);
+      address.title = connected.address;
+      document.getElementById('connected-network').textContent = connected.networkId === 1 ? 'Mainnet' : 'Preprod';
+      document.getElementById('network-warning').hidden = connected.networkId !== 1;
+
+      document.getElementById('auth-entry').hidden = true;
+      document.getElementById('connected-panel').hidden = false;
+      closeWalletPicker();
+    }
+
+    function disconnect() {
+      connected = null;
+      document.getElementById('connected-panel').hidden = true;
+      document.getElementById('auth-entry').hidden = false;
+      clearError();
+      refreshWalletTags();
+    }
+
+    const walletModal = document.getElementById('wallet-modal');
+    const walletDialog = document.getElementById('wallet-dialog');
+    const walletBackdrop = document.getElementById('wallet-backdrop');
+    const walletClose = document.getElementById('wallet-close');
+    let pickerTimer = 0;
+    let pickerReturnFocus = null;
+
+    function openWalletPicker() {
+      if (!walletModal.hidden) return;
+      window.clearTimeout(pickerTimer);
+      clearError();
+      refreshWalletTags();
+      pickerReturnFocus = document.activeElement;
+      walletModal.hidden = false;
+      document.body.style.overflow = 'hidden';
+      window.requestAnimationFrame(() => {
+        walletBackdrop.style.opacity = '1';
+        walletDialog.style.opacity = '1';
+        walletDialog.style.transform = 'translateY(0)';
+      });
+      walletDialog.focus();
+    }
+
+    function closeWalletPicker() {
+      if (walletModal.hidden) return;
+      walletBackdrop.style.opacity = '0';
+      walletDialog.style.opacity = '0';
+      walletDialog.style.transform = 'translateY(12px)';
+      window.clearTimeout(pickerTimer);
+      pickerTimer = window.setTimeout(() => {
+        walletModal.hidden = true;
+        document.body.style.overflow = '';
+        if (pickerReturnFocus && typeof pickerReturnFocus.focus === 'function') pickerReturnFocus.focus();
+      }, 180);
+    }
+
+    function openApp() {
+      window.location.assign('/app/');
+    }
+
+    document.querySelectorAll('[data-wallet]').forEach((row) => {
+      row.addEventListener('click', () => {
+        if (busy) return;
+        const wallet = WALLETS.find((entry) => entry.id === row.dataset.wallet);
+        if (wallet) connectWallet(wallet);
+      });
+    });
+
+    document.getElementById('demo-open').addEventListener('click', openApp);
+    document.getElementById('open-console').addEventListener('click', openApp);
+    document.getElementById('disconnect').addEventListener('click', disconnect);
+
+    document.getElementById('wallet-open').addEventListener('click', openWalletPicker);
+    walletClose.addEventListener('click', closeWalletPicker);
+    walletBackdrop.addEventListener('click', closeWalletPicker);
+    walletModal.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeWalletPicker();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusables = walletDialog.querySelectorAll('button:not(:disabled)');
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (document.activeElement === walletDialog) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+    function paintHalftone() {
+      const canvas = document.getElementById('art-halftone');
+      if (!canvas) return;
+      const box = canvas.getBoundingClientRect();
+      const density = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(box.width * density);
+      canvas.height = Math.round(box.height * density);
+      const ctx = canvas.getContext('2d');
+      ctx.scale(density, density);
+      ctx.clearRect(0, 0, box.width, box.height);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+      const step = 10;
+      for (let y = 0; y <= box.height; y += step) {
+        for (let x = 0; x <= box.width; x += step) {
+          const dx = (x - box.width * 0.5) / (box.width * 0.62);
+          const dy = (y - box.height * 0.5) / (box.height * 0.66);
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          const falloff = Math.pow(Math.max(0, 1 - distance), 1.5);
+          const ripple = 0.55 + 0.45 * Math.sin(x * 0.017 + y * 0.013);
+          const radius = falloff * (0.6 + ripple * 2.4);
+          if (radius < 0.4) continue;
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    paintHalftone();
+    let halftoneFrame = 0;
+    window.addEventListener('resize', () => {
+      window.cancelAnimationFrame(halftoneFrame);
+      halftoneFrame = window.requestAnimationFrame(paintHalftone);
+    });
+
+    const artMedia = document.getElementById('art-media');
+    artMedia.addEventListener('load', () => { artMedia.hidden = false; });
+    artMedia.addEventListener('error', () => artMedia.remove());
+    if (artMedia.complete) artMedia.hidden = false;
+
+    refreshWalletTags();
+  </script>
+</body>
+</html>

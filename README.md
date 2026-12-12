@@ -123,6 +123,20 @@ script parameter, so a plan can only offer a lower rate, never a hidden one. Pla
 limits such as the vault count are a billing gate in front of the API, not an
 on-chain rule, so you can always leave and keep operating your vaults.
 
+### Why the fee address is a setting
+
+The software is open source, so the protocol cannot force a fee on anyone. The
+party that runs the control API sets the address. A self-hosted operator sets
+their own and pays nothing.
+
+The address is written into the vault script at creation. That gives the customer
+two things. The rate and the address are visible before they sign, and neither
+can change later. A wallet app can change its fee without telling you. This vault
+cannot.
+
+So the fee pays for the hosted service. It is not a tax on Cardano, and it is not
+a toll the script charges on its own.
+
 None of this is validated yet. No customer has paid, and no price has been
 tested. The prices and the limits are a starting position. What makes them
 credible is the code that already runs: the hard cap, the daily budget, the
@@ -330,10 +344,24 @@ It needs a CIP-30 wallet extension on a test network. For a static build, `npm r
 `frontend/dist`; set `VITE_API_BASE` when the API is on another origin, because
 the Vite proxy only exists in development.
 
+One process can serve the marketing site, the dashboard and the API:
+
+```bash
+cd frontend && npm run build:app      # builds for the /app base path
+cd ../off-chain && npm run control    # serves site/ at / and the build at /app
+```
+
+The marketing page is `site/index.html`. Its sign-in button opens
+`site/signin.html`, and the sign-in page opens `/app/`. Set `HOST=0.0.0.0` in a
+container. `GLASSWING_DATA_DIR` moves the vault index to a mounted volume, so it
+survives a restart. `Dockerfile` and `fly.toml` build this into one image; they
+need a Fly login and are not deployed yet.
+
 What the screens do:
 
-- **Vaults**: the vaults this instance created, plus an open-by-address form for
-  any vault address. The header shows the network, the provider and the asset.
+- **Vaults**: the vaults created for the connected admin wallet, plus an
+  open-by-address form for any vault address. The header shows the network, the
+  provider and the asset.
 - **New vault**: the policy form, the agent key (24 words, shown once), then the
   staged deployment: settings script, vault NFT, the three spenders, the deposit.
   Each stage is built by the API, signed in the wallet and confirmed before the
@@ -468,7 +496,7 @@ browser signs them, the server broadcasts them. The endpoints are:
 - `POST /api/vaults/draft`
 - `POST /api/vaults/create/{settings,wallet,permissions,fund}`
 - `POST /api/tx/submit` and `POST /api/tx/status`
-- `GET /api/vaults` and `GET /api/vaults/:address`
+- `GET /api/vaults?admin=<address>` and `GET /api/vaults/:address`
 - `GET /api/vaults/:address/payments`
 - `POST /api/vaults/:address/spend`
 - `POST /api/vaults/:address/revoke`
@@ -478,6 +506,12 @@ admin key can only close; the agent key can only spend inside the policy, and
 pays fees from the 5 ADA the fund step sends it. Activity is read from the vault
 address's transaction history, so it survives a restart. `off-chain/src/x402/merchant.ts`
 is a reference merchant with CORS, so a browser can complete the 402 loop.
+
+The vault index is scoped to the admin wallet. `GET /api/vaults` without `admin`
+returns an empty list, so one browser cannot enumerate another wallet's vaults,
+and a new wallet starts with a clean list. The index only holds policy
+parameters, which cannot be read back from a vault address. Balances, spend
+state and activity always come from the chain.
 
 ### What has been verified
 

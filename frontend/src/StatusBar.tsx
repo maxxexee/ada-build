@@ -116,7 +116,7 @@ export function StatusBar(props: StatusBarProps) {
           Asset <strong>{health?.asset.name ?? "USDM"}</strong>
         </span>
         <span className="chip">
-          Vaults <strong>{vaultCount ?? health?.vaultCount ?? 0}</strong>
+          Vaults <strong>{vaultCount ?? "…"}</strong>
         </span>
         <ApiChip {...props} />
       </div>

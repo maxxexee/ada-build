@@ -195,6 +195,7 @@ function preprodEnv(): AppEnv {
       label: "USDM",
     },
     explorerBase: "https://preprod.cardanoscan.io",
+    host: "127.0.0.1",
     port: 4000,
     fee: readFee("preprod"),
   };

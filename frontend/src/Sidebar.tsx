@@ -65,7 +65,7 @@ function VaultIndex({ vaults, loading }: SidebarProps) {
     return <p className="hint">Reading the index…</p>;
   }
   if (vaults.length === 0) {
-    return <p className="hint">No vaults indexed yet.</p>;
+    return <p className="hint">No vaults for this wallet yet.</p>;
   }
 
   return (

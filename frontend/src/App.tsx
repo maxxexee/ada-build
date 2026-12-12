@@ -86,7 +86,7 @@ export default function App() {
           health={health}
           healthError={healthError}
           onRetryHealth={loadHealth}
-          vaultCount={fleet.status === "ready" ? fleet.vaults.length : health?.vaultCount ?? null}
+          vaultCount={fleet.status === "ready" ? fleet.vaults.length : null}
         />
 
         <main className="main">

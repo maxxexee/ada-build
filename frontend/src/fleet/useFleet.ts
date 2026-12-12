@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import type { VaultSummary, VaultView } from "../api/types.js";
 import { describeError } from "../lib/errors.js";
+import { useWallet } from "../wallet/context.js";
 
 /** A vault plus its chain view. The view is null when the read failed. */
 export type FleetVault = { summary: VaultSummary; view: VaultView | null };
@@ -19,8 +20,13 @@ const MAX_VIEWS = 12;
  * The index plus one read per vault, so the sidebar and the overview can show
  * balances without each component fetching on its own. Bounded by MAX_VIEWS:
  * past that the list still renders, without balances.
+ *
+ * The index is read for the connected admin wallet only. No wallet means no
+ * index request and an empty list, never every vault on the instance.
  */
 export function useFleet() {
+  const wallet = useWallet();
+  const admin = wallet.address;
   const [fleet, setFleet] = useState<Fleet>({
     status: "loading",
     vaults: [],
@@ -28,8 +34,12 @@ export function useFleet() {
   });
 
   const refresh = useCallback(async () => {
+    if (!admin) {
+      setFleet({ status: "ready", vaults: [], error: null });
+      return;
+    }
     try {
-      const { vaults } = await api.vaults();
+      const { vaults } = await api.vaults(admin);
       const views = await Promise.all(
         vaults
           .slice(0, MAX_VIEWS)
@@ -46,7 +56,7 @@ export function useFleet() {
     } catch (failure) {
       setFleet({ status: "error", vaults: [], error: describeError(failure) });
     }
-  }, []);
+  }, [admin]);
 
   useEffect(() => {
     void refresh();

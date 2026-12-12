@@ -70,7 +70,8 @@ function post<T>(path: string, payload: unknown): Promise<T> {
 
 export const api = {
   health: () => request<Health>("/api/health"),
-  vaults: () => request<{ vaults: VaultSummary[] }>("/api/vaults"),
+  vaults: (admin: string) =>
+    request<{ vaults: VaultSummary[] }>(`/api/vaults?admin=${encodeURIComponent(admin)}`),
   vault: (address: string) =>
     request<VaultView>(`/api/vaults/${encodeURIComponent(address)}`),
   payments: (address: string, limit = 25) =>

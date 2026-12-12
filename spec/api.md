@@ -207,7 +207,11 @@ A vault created here whose NFT is gone is `frozen` with zero balances, so the
 page survives a revoke. An address this instance never saw and that holds no NFT
 is `404 vault_not_found`.
 
-### GET /api/vaults
+### GET /api/vaults?admin=<address>
+
+The vaults this instance created for that admin wallet. A missing or unknown
+`admin` returns an empty list, so one browser cannot enumerate every vault on
+the instance. The dashboard always sends the connected wallet address.
 
 ```json
 { "vaults": [{ "address": "addr_test1wq…", "createdAt": "…", "adminAddress": "addr_test1vq…" }] }

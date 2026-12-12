@@ -1,4 +1,7 @@
+import { existsSync } from "node:fs";
 import type { Server } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 
@@ -18,6 +21,33 @@ import { registerVaultRoutes } from "../app/vault.js";
 function providerLabel(env: AppEnv): string {
   if (env.provider.kind === "hosted") return "blockfrost";
   return env.network === "devnet" ? "devnet" : "blockfrost-compatible";
+}
+
+/**
+ * The marketing site and the dashboard build sit beside this package in the
+ * repository. Resolving from this module, not the working directory, keeps one
+ * process serving both wherever it is started from.
+ */
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+function staticDir(relative: string): string | null {
+  const path = join(REPO_ROOT, relative);
+  return existsSync(path) ? path : null;
+}
+
+/** Static files are optional: the API must start before the site is built. */
+function mountStatic(app: Express): void {
+  const site = staticDir("site");
+  if (site) app.use(express.static(site, { index: "index.html" }));
+
+  const dashboard = staticDir("frontend/dist");
+  if (dashboard) app.use("/app", express.static(dashboard, { index: "index.html" }));
+
+  if (!site || !dashboard) {
+    console.warn(
+      `[control] static site missing: site=${site ?? "none"} dashboard=${dashboard ?? "none"}`,
+    );
+  }
 }
 
 export function createApp(env: AppEnv, chain: AppChain): Express {
@@ -55,6 +85,7 @@ export function createApp(env: AppEnv, chain: AppChain): Express {
 
   registerCreateRoutes(app, env, chain);
   registerVaultRoutes(app, env, chain);
+  mountStatic(app);
 
   app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
     sendError(response, error);
@@ -64,7 +95,7 @@ export function createApp(env: AppEnv, chain: AppChain): Express {
 }
 
 export function startControlServer(env: AppEnv, chain: AppChain): Server {
-  return createApp(env, chain).listen(env.port, "127.0.0.1", () => {
-    console.log(`[control] API http://127.0.0.1:${env.port} (${env.network})`);
+  return createApp(env, chain).listen(env.port, env.host, () => {
+    console.log(`[control] API http://${env.host}:${env.port} (${env.network})`);
   });
 }

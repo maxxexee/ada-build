@@ -1,0 +1,35 @@
+app = "glasswing-preprod"
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  HOST = "0.0.0.0"
+  PORT = "8080"
+  CARDANO_NETWORK = "preprod"
+  USDM_POLICY_ID = "e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9"
+  USDM_ASSET_NAME = "0014df10745553444d"
+  GLASSWING_DATA_DIR = "/data"
+
+[[mounts]]
+  source = "glasswing_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[http_service.checks]]
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "30s"
+  method = "GET"
+  path = "/api/health"
+
+[[vm]]
+  cpus = 1
+  memory = "1gb"

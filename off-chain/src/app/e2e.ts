@@ -253,6 +253,7 @@ async function main(): Promise<void> {
     restHeaders: {},
     asset: { policy: asset.policy, nameHex: asset.nameHex, unit, label: "USDM" },
     explorerBase: null,
+    host: "127.0.0.1",
     port: API_PORT,
     // A low threshold so the first spend sweeps, exercising the fee path.
     fee: { address: ctx.address, bps: 25, sweepMin: 3_000n },

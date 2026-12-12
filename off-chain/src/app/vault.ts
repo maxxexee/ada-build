@@ -334,9 +334,18 @@ async function handleRevoke(
   response.json({ tx: { cbor: tx.cbor, hash: tx.txHash } });
 }
 
-function handleList(_request: Request, response: Response): void {
+/**
+ * The index is scoped to one admin wallet. A missing or unknown address gets
+ * an empty list, so one browser cannot enumerate every vault this instance
+ * created. Balances and spend state still come from the chain.
+ */
+function handleList(request: Request, response: Response): void {
+  const admin = String(request.query.admin ?? "").trim();
+  const mine = admin
+    ? listVaults().filter((vault) => vault.draft.adminAddress === admin)
+    : [];
   response.json({
-    vaults: listVaults().map((vault) => ({
+    vaults: mine.map((vault) => ({
       address: vault.address,
       createdAt: vault.createdAt,
       adminAddress: vault.draft.adminAddress,

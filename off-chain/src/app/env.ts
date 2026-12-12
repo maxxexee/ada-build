@@ -22,6 +22,7 @@ export type AppEnv = {
   restHeaders: Record<string, string>;
   asset: { policy: string; nameHex: string; unit: string; label: string };
   explorerBase: string | null;
+  host: string;
   port: number;
   /**
    * Settlement fee applied to vaults this instance creates. `address` is null
@@ -117,6 +118,7 @@ export function loadAppEnv(): AppEnv {
 
   const fee = readFee(displayNetwork);
   const port = Number(process.env.PORT ?? 4000);
+  const host = (process.env.HOST ?? "127.0.0.1").trim() || "127.0.0.1";
   return {
     network: displayNetwork,
     networkId: displayNetwork === "mainnet" ? 1 : 0,
@@ -130,6 +132,7 @@ export function loadAppEnv(): AppEnv {
       label: (process.env.USDM_LABEL ?? "USDM").trim() || "USDM",
     },
     explorerBase: displayNetwork === "devnet" ? null : EXPLORERS[displayNetwork],
+    host,
     port: Number.isSafeInteger(port) && port > 0 ? port : 4000,
     fee,
   };

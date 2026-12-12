@@ -16,7 +16,13 @@ export type StoredVault = {
   createdAt: string;
 };
 
-const DATA_DIR = join(process.cwd(), ".data");
+/**
+ * The index holds policy parameters, which cannot be read back from a vault
+ * address. GLASSWING_DATA_DIR keeps it on a mounted volume in a deployment;
+ * the default stays beside the running process for local use.
+ */
+const DATA_DIR =
+  (process.env.GLASSWING_DATA_DIR ?? "").trim() || join(process.cwd(), ".data");
 const INDEX_PATH = join(DATA_DIR, "vaults.json");
 
 function readIndex(): StoredVault[] {

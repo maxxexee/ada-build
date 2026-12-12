@@ -3,6 +3,7 @@ import type { useFleet } from "../fleet/useFleet.js";
 import { amount, shortAddress } from "../lib/format.js";
 import { navigate } from "../router.js";
 import { Notice } from "../ui/Notice.js";
+import { useWallet } from "../wallet/context.js";
 
 type VaultsPageProps = {
   fleet: ReturnType<typeof useFleet>;
@@ -21,7 +22,7 @@ function FleetStats({ fleet }: { fleet: VaultsPageProps["fleet"] }) {
         </dd>
       </div>
       <div>
-        <dt>Vaults indexed</dt>
+        <dt>Your vaults</dt>
         <dd>{fleet.vaults.length}</dd>
       </div>
       <div>
@@ -89,10 +90,25 @@ function VaultCard({ entry }: { entry: VaultsPageProps["fleet"]["vaults"][number
 }
 
 function EmptyState() {
+  const wallet = useWallet();
+
+  if (!wallet.address) {
+    return (
+      <div className="empty-state">
+        <div className="empty-icon">+</div>
+        <h2>Connect your wallet</h2>
+        <p className="muted">
+          This index is scoped to the admin wallet. Connect in the top bar to see
+          your vaults, or open one by address from the sidebar.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="empty-state">
       <div className="empty-icon">+</div>
-      <h2>No vault yet</h2>
+      <h2>No vault for this wallet yet</h2>
       <p className="muted">
         Create an on-chain spending account with a per payment cap, a daily budget
         and an allowlist. Four signatures, then the agent can pay.
@@ -163,8 +179,8 @@ export function VaultsPage({ fleet, health, healthError, onRetry }: VaultsPagePr
         <p className="hint">
           Network {health.network}, provider{" "}
           {health.provider === "devnet" ? "local devnet" : health.provider}, asset{" "}
-          {health.asset.name}. The index below is local; balances and spend state
-          are read from the chain.
+          {health.asset.name}. The index is scoped to your admin wallet; balances
+          and spend state are read from the chain.
         </p>
       ) : null}
 
