@@ -257,7 +257,8 @@ The API then listens on `http://127.0.0.1:4000` and holds no key of its own.
 
 ```bash
 cd off-chain
-export BLOCKFROST_API_KEY=preprod...      # the reviewer's own provider key
+export DEMETER_API_KEY=...                # a Demeter Blockfrost port key
+# Blockfrost still works until it closes: export BLOCKFROST_API_KEY=preprod...
 CARDANO_NETWORK=preprod \
 USDM_POLICY_ID=e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9 \
 USDM_ASSET_NAME=0014df10745553444d \
@@ -328,7 +329,7 @@ API and the dashboard together:
 ```bash
 cp .env.example .env                     # root connection seams
 cp off-chain/.env.example off-chain/.env.local
-# set BLOCKFROST_API_KEY, USDM_POLICY_ID and USDM_ASSET_NAME in .env.local
+# set DEMETER_API_KEY (or BLOCKFROST_API_KEY), USDM_POLICY_ID and USDM_ASSET_NAME
 # (the preprod values are in the snippet above)
 just frontend                            # http://localhost:5173
 ```
@@ -546,11 +547,12 @@ and there is no transaction to submit. That is the point.
 
 ### What is not done yet
 
-- The API needs a Blockfrost compatible REST base for a public network
-  (`BLOCKFROST_API_KEY`, or `DEMETER_API_KEY`). The deployment script is the only
-  path that runs keyless on Koios.
-- The dashboard signs in the browser through CIP-30, so it needs a wallet
-  extension and a page the extension will talk to. There is no hosted copy.
+- The API needs a Blockfrost-compatible REST base. Demeter is the current
+  provider (`DEMETER_API_KEY`). Blockfrost is closing. The deployment script is
+  the only path that runs keyless on Koios.
+- The dashboard signs in the browser through CIP-30. The hosted copy is at
+  <https://glasswing-live.brimble.app>. Wallet signing in a real browser is
+  still untested.
 - A vault created elsewhere is read only. Its caps are compiled into the policy
   script parameters and cannot be recovered from the address, so this instance
   cannot build a spend or a close for it.
