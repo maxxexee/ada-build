@@ -291,6 +291,16 @@ async function handleSubmit(
   if (typeof cbor !== "string" || !/^[0-9a-f]+$/i.test(cbor)) {
     throw new HttpError(400, "invalid_request", "cbor must be transaction hex");
   }
+  // A CIP-30 signer returns a witness set, a CBOR map. A page loaded before the
+  // witness-set change sends it as the transaction, and the parse fails with a
+  // CBOR type error. Name the real cause so a reload fixes it.
+  if (Number.parseInt(cbor.slice(0, 2), 16) >> 4 === 5) {
+    throw new HttpError(
+      400,
+      "stale_client",
+      "This page is out of date. Reload the app, then start a new draft.",
+    );
+  }
   let address: string | null = null;
   if (body.address !== undefined) {
     if (typeof body.address !== "string" || !body.address.startsWith("addr_test1")) {
