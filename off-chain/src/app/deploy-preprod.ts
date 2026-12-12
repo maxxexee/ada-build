@@ -405,6 +405,16 @@ async function main(): Promise<void> {
     utxos,
   );
   const typed = toVaultDraft(draft, env);
+  if (typed.config.allowlist.includes(typed.config.feeAddress)) {
+    console.error(
+      "\nThe allowlist contains the fee address. A payment to that merchant would be counted as a fee",
+    );
+    console.error(
+      "and rejected, because no fee is due. Set GLASSWING_FEE_ADDRESS to an address that is not a merchant,",
+    );
+    console.error("then re-run.\n");
+    process.exit(1);
+  }
 
   const scripts = await deployValidators(chain, admin, typed, draft, utxos, env);
   const funded = await fundVault(chain, admin, typed, scripts, env, adminAddress);

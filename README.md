@@ -185,9 +185,11 @@ thing to get wrong, and nothing to audit in between.
 
 Glasswing funds itself in two ways: a monthly subscription for the hosted
 service, and a small fee on each settlement that the vault script enforces. There
-is no token and no pre-mine. The software is open source, so anyone can run it
-and pay nothing. The paid part is the operation: hosting, monitoring, history and
-support.
+is no token and no pre-mine. The code is open source so anyone can check the
+rules, and so a vault keeps working if this service stops. Most teams use the
+hosted service; running your own copy is a fallback for teams that already run
+infrastructure or want full custody. The paid part is the operation: hosting,
+monitoring, history and support.
 
 The subscription pays for the service. The fee pays for the protocol work: the
 validators, the tests and the reviews that keep the rules honest. A self-hosted
@@ -231,6 +233,12 @@ on-chain rule, so you can always leave and keep operating your vaults.
 The software is open source, so the protocol cannot force a fee on anyone. The
 party that runs the control API sets the address. A self-hosted operator sets
 their own and pays nothing.
+
+The fee address is the company wallet. It is never a merchant. The policy counts
+every output to it as fee, not payment, so a merchant with that address cannot be
+paid while a fee is due. Keep the two apart. An instance that charges nothing
+still needs a placeholder in the script, and that placeholder must not be a
+seller either.
 
 The address is written into the vault script at creation. That gives the customer
 two things. The rate and the address are visible before they sign, and neither
@@ -464,7 +472,9 @@ survives a restart. `Dockerfile` and `fly.toml` build this into one image; they
 need a Fly login and are not deployed yet.
 
 The full app runs at <https://glasswing-live.brimble.app> with the preprod API.
-Open `/app/#/demo` for the funded read-only judge vault. The marketing site at
+Open `/app/#/demo` for the funded judge vault. The page reads the chain. This
+instance cannot spend from that vault because it holds no draft for it, so treat
+the page as a view, not a console; the devnet recipe below runs the payment path. The marketing site at
 <https://glasswing.brimble.app> is static and links to the live app for sign-in.
 The API can also run locally with `just frontend`.
 

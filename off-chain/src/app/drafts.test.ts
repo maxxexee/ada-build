@@ -81,6 +81,12 @@ describe("toVaultDraft fee terms", () => {
     );
   });
 
+  it("rejects a draft that lists the fee address while a fee is charged", () => {
+    expect(
+      codeOf(() => toVaultDraft(draft({ feeBps: 25 }), env({ bps: 25 }))),
+    ).toBe("fee_address_allowlisted");
+  });
+
   it("rejects a draft that moves the fee address", () => {
     expect(
       codeOf(() => toVaultDraft(draft({ feeAddress: AGENT }), env())),

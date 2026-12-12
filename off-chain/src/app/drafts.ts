@@ -297,6 +297,16 @@ export function toVaultDraft(draft: DraftJson, env: AppEnv): VaultDraft {
       "This draft was created with different fee terms than this instance charges",
     );
   }
+  // The policy counts every output to the fee address as fee, so a merchant with
+  // that address cannot be paid while a fee is due. Refuse the draft instead of
+  // building a vault whose only merchant can never be paid.
+  if (env.fee.bps > 0 && draft.allowlist.includes(feeAddress)) {
+    throw new HttpError(
+      409,
+      "fee_address_allowlisted",
+      "A merchant may not be the fee address while a fee is charged",
+    );
+  }
   return {
     adminAddress: draft.adminAddress,
     adminKeyHash,
