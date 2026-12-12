@@ -26,3 +26,11 @@ Thumbs.db
 
 # Control API vault index
 .data/
+
+# Local devnet output
+devnet/.yaci-devnet.log
+devnet/logs/
+devnet/yaci-cli.history
+logs/
+yaci-cli.history
+on-chain/plutus.json

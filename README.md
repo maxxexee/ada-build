@@ -275,15 +275,15 @@ value below is copied from `deployments/preprod.json`, which
 
 | Item | Value |
 | --- | --- |
-| vault address | `addr_test1wrq38dyx96vvyfveqz974zyeqxap4296ca2gnq0r5y0syxgmugpfu` |
-| vault explorer | <https://preprod.cardanoscan.io/address/addr_test1wrq38dyx96vvyfveqz974zyeqxap4296ca2gnq0r5y0syxgmugpfu> |
-| settings address | `addr_test1wz4ramx7wx47pzm4g6pl9adfgjk30mawjje4ytthfe6eyyg7talg2` |
-| settings NFT policy id | `aa3eecde71abe08b754683f2f5a944ad17efae94b3522d774e759211` |
-| vault NFT policy id | `c113b4862e98c22599008bea889901ba1aa8bac7548981e3a11f0219` |
+| vault address | `addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c` |
+| vault explorer | <https://preprod.cardanoscan.io/address/addr_test1wq4py5npcn5evj8yehul65lc5hhppdcsvygqdv9ztp5mxgscd2u6c> |
+| settings address | `addr_test1wzjvh4fvq2579s8tvd9xn4n7w5lezt2u4hva5yv9n0mhx5cstdztl` |
+| settings NFT policy id | `a4cbd52c02a9e2c0eb634a69d67e753f912d5cadd9da11859bf77353` |
+| vault NFT policy id | `2a125261c4e99648e4cdf9fd53f8a5ee10b710611006b0a25869b322` |
 | vault NFT asset name | `474c41535357494e47` |
-| spending policy id (glasswing_policy) | `4f48e9d1b8bd04b2d0d150c6d1124d8f3543c1b67e458ec926d18126` |
-| allowlist script hash | `bbf79ae236264f9c3626bd4222058a51419f6145ebcded5b69b149ae` |
-| fee cap script hash | `b88372c92fc3e65e226338c4c726bb57063f17e50220dc1c630b27d4` |
+| spending policy id (glasswing_policy) | `ef46d2bbeee64e94c7ea4c6202c673290a42225204952a49c1e30de8` |
+| allowlist script hash | `f41c8afc194289d90e3442e9d1fd9e80582a92b24829d9dd06d1d1bf` |
+| fee cap script hash | `5a7ee91be98ad74d5a02243160e278a07c6cbcf0825ebcb332882fd2` |
 | tUSDM policy id | `e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9` |
 | tUSDM asset name | `0014df10745553444d` |
 | admin address | `addr_test1qznf8x75ww8fj0dxp4ll242jte88hpm4zgrnv3qjzk0gemjzgwkrj3z3s59hh98pe6k8xwp33kh9nfhdswalrp97mnzq30k53h` |
@@ -291,18 +291,15 @@ value below is copied from `deployments/preprod.json`, which
 
 Vault caps: 2 tUSDM per payment, 10 tUSDM per 24 hour window, allowlist of the
 admin label `Treasury`; the agent address is always unioned into that allowlist
-because it pays the fee. Deployment transactions: settings
-`6fda587d362c9d6bed626f1030ecbd70b104c17cea4de399aeb98785d976e401`, vault mint
-`98eb385902e38f0441a721cfd9f3a96f9c516d952f7bb51b74594aa451d0443d`, permissions
-`07eed2e9679a1c47f1eb65d3962a4bb489425449fccd65e37ef3a1498ea82e40`, deposit
-`99ef9b6f0aedd8f3063080b83c36333b9f43ddbf5e6e5c9cd1fcdb28b8ed8959`.
+because it pays its own network fee. Deployment transactions: settings
+`d19cbe8dd5a7acab770b02f9784ebf0517c1ac185fe4258cc88ed5ca8781cf09`, vault mint
+`87fba4c0dd5de5b8594be0c1f651b7343c59717cc5e5f0820209bf78c93d8354`, permissions
+`13c29ac708a0131c61d123d83d529ea406f415e45ddadcef77768dc0f2994dc5`, deposit
+`f25053cf1ba5326909971c4b8df2811e09df360ce9ecf9eb4205cfd46c5a8eff`.
 
-This deployment predates the settlement fee, so its policy script has the older
-seven parameter list. The current build can read it and the dashboard shows it
-read only, but it cannot build a spend or a close for it: the fee is part of the
-script parameters and changing them changes the vault address. Run the deploy
-again with a funded phrase to get a fee aware vault, then replace this table with
-the values `deployments/preprod.json` reports.
+This deployment includes the settlement fee parameter. No fee address was set
+for this test instance, so the rate is 0 percent. A hosted instance that sets
+`GLASSWING_FEE_ADDRESS` and `GLASSWING_FEE_BPS` charges the stated fee.
 
 Deploy again with a funded phrase:
 
@@ -356,6 +353,11 @@ The marketing page is `site/index.html`. Its sign-in button opens
 container. `GLASSWING_DATA_DIR` moves the vault index to a mounted volume, so it
 survives a restart. `Dockerfile` and `fly.toml` build this into one image; they
 need a Fly login and are not deployed yet.
+
+The hosted build at <https://glasswing.brimble.app> is a static demo. Open
+`/app/#/demo` for the funded read-only judge vault. Live preprod vaults need the
+control API running locally (`just frontend`) with `BLOCKFROST_API_KEY` and the
+preprod USDM values above.
 
 What the screens do:
 

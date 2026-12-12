@@ -111,11 +111,11 @@ export function StatusBar(props: StatusBarProps) {
         <div className="statusbar-left">
           <span className="chip good">
             <span className="live-dot" />
-            Demo mode
+            Judge vault
           </span>
         </div>
         <div className="statusbar-center">
-          <span className="chip">Sample data</span>
+          <span className="chip">Preprod</span>
           <span className="chip">Read only</span>
         </div>
         <div className="statusbar-right">
@@ -143,6 +143,11 @@ export function StatusBar(props: StatusBarProps) {
           Vaults <strong>{vaultCount ?? "…"}</strong>
         </span>
         <ApiChip {...props} />
+        {props.healthError ? (
+          <a className="chip" href="#/demo">
+            Judge vault
+          </a>
+        ) : null}
       </div>
       <div className="statusbar-right">
         <WalletControl />
