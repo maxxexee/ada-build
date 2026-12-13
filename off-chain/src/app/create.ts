@@ -315,7 +315,7 @@ async function handleFund(
 const REFUSAL_MARKS = [
   "evaluation failed",
   "script failed",
-  "badinpututxo",
+  "badinputsutxo",
   "input is spent",
   "value not conserved",
   "outside validity",
@@ -331,7 +331,7 @@ const REFUSAL_MARKS = [
   "native script",
 ];
 
-function isRefusal(message: string): boolean {
+export function isRefusal(message: string): boolean {
   const lower = message.toLowerCase();
   return REFUSAL_MARKS.some((mark) => lower.includes(mark));
 }
