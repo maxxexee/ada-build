@@ -14,6 +14,7 @@ import {
 } from "../x402/wire.js";
 import type { AppChain } from "./chain.js";
 import { DEMO_X402_NETWORK, demoDraft, signWithDemoKey } from "./demoVault.js";
+import { MERCHANT_PATH } from "./demoMerchant.js";
 import { formatUsdm } from "./drafts.js";
 import type { AppEnv } from "./env.js";
 import { HttpError, route } from "./http.js";
@@ -88,6 +89,17 @@ function isPublicUrl(raw: string): boolean {
     if (a === 169 && b === 254) return false;
   }
   return true;
+}
+
+/**
+ * This process buys from its own merchant over loopback. The public host sits
+ * behind a proxy that answers the server's own call with an empty 520, so the
+ * call never leaves the machine. A stranger's link is fetched as given.
+ */
+function fetchTarget(url: string, env: AppEnv): string {
+  const parsed = new URL(url);
+  if (parsed.pathname !== MERCHANT_PATH) return url;
+  return `http://127.0.0.1:${env.port}${MERCHANT_PATH}`;
 }
 
 function toQuote(
@@ -182,8 +194,9 @@ async function buy(
   chain: AppChain,
 ): Promise<void> {
   const { draft, address } = demoDraft(env);
-  const { required, accepted } = await readChallenge(url, DEMO_X402_NETWORK);
-  job.quote = toQuote(required, accepted);
+  const target = fetchTarget(url, env);
+  const { required, accepted } = await readChallenge(target, DEMO_X402_NETWORK);
+  job.quote = { ...toQuote(required, accepted), url };
 
   const allowlist = draft.config.allowlist;
   if (!allowlist.some((entry) => entry === accepted.payTo)) {
@@ -216,7 +229,7 @@ async function buy(
     amount,
   });
   const signed = await signWithDemoKey(env, built.cbor);
-  const handed = await handOver(url, required, accepted, signed);
+  const handed = await handOver(target, required, accepted, signed);
   if (handed.status !== 200) {
     job.state = "refused";
     job.reply = `The merchant refused the payment (HTTP ${handed.status}): ${handed.text.slice(0, 200)}`;
