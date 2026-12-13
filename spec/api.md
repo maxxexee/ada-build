@@ -144,13 +144,11 @@ unsigned transaction in `cbor` plus the set in `witnesses`, and the server merge
 them before it submits.
 
 `"wait": false` returns as soon as the node accepts the bytes, with
-`"confirmed": false` — but only when the server runs with
-`GLASSWING_FAST_CREATE=1`. Off by default: a step built on an unconfirmed
-predecessor is sometimes refused by the ledger for insufficient collateral on
-wallets whose UTxOs fragment, so the waiting path remains the default. With the
-flag on, the wizard broadcasts its four steps back to back and confirms the last
-one through `/api/tx/status`; because each step spends the one before it, the last
-landing is proof that all four did.
+`"confirmed": false`. The wizard sends that, then confirms through
+`/api/tx/status`; because each step spends the one before it, the last landing is
+proof that all four did. Do not hold a request open for a block: a proxy in front
+of the API cuts a slow request, and the client sees a failure for a transaction
+that already landed.
 
 ```json
 { "txHash": "9f2c…", "confirmed": true }
@@ -162,13 +160,13 @@ landing is proof that all four did.
 { "txHash": "9f2c…", "address": "addr_test1vq…" }
 ```
 
-Polls one broadcast transaction, up to 90 seconds, and answers
-`{ "txHash": "…", "confirmed": true|false }`. `400 invalid_request` if `txHash`
-is not 64 hex characters.
+One read of one broadcast transaction: `{ "txHash": "…", "confirmed":
+true|false }`. The client polls it every few seconds. `400 invalid_request` if
+`txHash` is not 64 hex characters.
 
 Errors: `400 invalid_request` (unparseable), `502 chain_rejected` (the ledger
-refused it, including policy rejections), `504 settlement_timeout` (broadcast but
-no inclusion in 90 seconds).
+refused it, including policy rejections), `504 settlement_timeout` (only on
+`wait: true`: broadcast but no inclusion in 90 seconds).
 
 Statement about spending: because Mesh evaluates the scripts while building, a
 payment the policy refuses never produces a transaction at all. The UI must say

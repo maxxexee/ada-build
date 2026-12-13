@@ -1,12 +1,11 @@
 import { api, ApiError } from "../../api/client.js";
 import type { CreateStepName, CreateStepResult } from "../../api/types.js";
 import { describeError } from "../../lib/errors.js";
-import { submissionOf } from "../../lib/tx.js";
+import { submissionOf, waitForTx } from "../../lib/tx.js";
 import {
   CONFIRM_ATTEMPTS,
   CONFIRM_DELAY_MS,
   CREATE_STEPS,
-  PENDING_ATTEMPTS,
   type PendingStep,
   type StepStatus,
 } from "./steps.js";
@@ -62,23 +61,18 @@ async function buildWithRetry(
 }
 
 /**
- * True once the chain indexes the transaction. Each call can wait 90 seconds
- * on the server side, so callers pass one attempt unless they can be slow.
- */
-export async function checkPending(hash: string, admin: string): Promise<boolean> {
-  for (let attempt = 0; attempt < PENDING_ATTEMPTS; attempt += 1) {
-    const status = await api.txStatus(hash, admin);
-    if (status.confirmed) return true;
-  }
-  return false;
-}
-
-/**
  * A network error or a 504 arrives after the server may already have broadcast
  * the transaction. Those are the only failures worth checking on chain.
  */
 function isAmbiguous(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 0 || error.status === 504);
+  if (!(error instanceof ApiError)) return false;
+  return (
+    error.status === 0 ||
+    error.status === 502 ||
+    error.status === 503 ||
+    error.status === 504 ||
+    error.code === "bad_response"
+  );
 }
 
 async function runStep(
@@ -101,15 +95,22 @@ async function runStep(
   const nextAddress = built.address ?? address;
   if (built.address) input.onAddress(built.address);
 
+  if (built.tx === null) {
+    // The chain already holds this step: an earlier attempt sent it and the
+    // response never arrived. Nothing to sign.
+    return { kind: "landed", draft: built.draft, address: nextAddress, hash: "" };
+  }
+  const tx = built.tx;
+
   input.onActivity(`${label}: approve it in your wallet`);
   let signed: string;
   try {
-    signed = await input.sign(built.tx.cbor);
+    signed = await input.sign(tx.cbor);
   } catch (error) {
     return { kind: "failed", message: describeError(error), pending: null };
   }
 
-  const submission = submissionOf(built.tx.cbor, signed);
+  const submission = submissionOf(tx.cbor, signed);
   input.onActivity(`${label}: sent, waiting for a block (up to ${SERVER_WAIT_SECONDS} seconds)`);
   try {
     // The server holds the request until the transaction is indexed. `wait:false`
@@ -120,16 +121,16 @@ async function runStep(
       return { kind: "failed", message: describeError(error), pending: null };
     }
     input.onActivity(`${label}: checking whether the transaction landed`);
-    if (await checkPending(built.tx.hash, input.admin).catch(() => false)) {
-      return { kind: "landed", draft: built.draft, address: nextAddress, hash: built.tx.hash };
+    if (await waitForTx(tx.hash, input.admin).catch(() => false)) {
+      return { kind: "landed", draft: built.draft, address: nextAddress, hash: tx.hash };
     }
     return {
       kind: "failed",
       message: describeError(error),
-      pending: { index, hash: built.tx.hash },
+      pending: { index, hash: tx.hash },
     };
   }
-  return { kind: "landed", draft: built.draft, address: nextAddress, hash: built.tx.hash };
+  return { kind: "landed", draft: built.draft, address: nextAddress, hash: tx.hash };
 }
 
 /**
@@ -153,13 +154,16 @@ export async function runCreateSteps(input: RunInput): Promise<RunResult> {
     }
     draft = outcome.draft;
     address = outcome.address;
-    lastHash = outcome.hash;
+    if (outcome.hash !== "") lastHash = outcome.hash;
     input.onStep(index, "done");
     index += 1;
   }
 
+  if (lastHash === "") {
+    return { address, failedAt: null, message: null, pending: null };
+  }
   input.onActivity("All four transactions are sent. Waiting for the last block");
-  if (!(await checkPending(lastHash, input.admin).catch(() => false))) {
+  if (!(await waitForTx(lastHash, input.admin).catch(() => false))) {
     return {
       address,
       failedAt: null,

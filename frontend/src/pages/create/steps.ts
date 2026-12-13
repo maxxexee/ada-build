@@ -36,5 +36,3 @@ export const CREATE_STEPS: CreateStep[] = [
 
 export const CONFIRM_DELAY_MS = 5_000;
 export const CONFIRM_ATTEMPTS = 12;
-/** One status call can itself wait 90 seconds on the server. */
-export const PENDING_ATTEMPTS = 1;

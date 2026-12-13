@@ -112,13 +112,19 @@ async function createVault(
   assert.ok(vault, "the wallet step returned no vault address");
   if (fast) {
     // The four transactions were broadcast without waiting; the last one is
-    // only buildable if the three before it are the ones it spends.
-    const status = await call<{ confirmed: boolean }>("/api/tx/status", {
-      txHash: lastTx,
-      address: ctx.address,
-    });
-    assert.equal(status.status, 200, JSON.stringify(status.body));
-    assert.equal(status.body.confirmed, true, "the last create transaction did not land");
+    // only buildable if the three before it are the ones it spends. The status
+    // call is one read, so poll it like the browser does.
+    let confirmed = false;
+    for (let attempt = 0; attempt < 30 && !confirmed; attempt += 1) {
+      const status = await call<{ confirmed: boolean }>("/api/tx/status", {
+        txHash: lastTx,
+        address: ctx.address,
+      });
+      assert.equal(status.status, 200, JSON.stringify(status.body));
+      confirmed = status.body.confirmed;
+      if (!confirmed) await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+    assert.equal(confirmed, true, "the last create transaction did not land");
     console.log("[fast] four transactions broadcast back to back");
   }
   console.log(`[vault] ${vault}`);

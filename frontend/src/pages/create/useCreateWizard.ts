@@ -4,9 +4,9 @@ import { loadAgent } from "../../agent/key.js";
 import { api, ApiError } from "../../api/client.js";
 import type { DraftInput } from "../../api/types.js";
 import { describeError } from "../../lib/errors.js";
-import { submissionOf } from "../../lib/tx.js";
+import { submissionOf, waitForTx } from "../../lib/tx.js";
 import { navigate } from "../../router.js";
-import { runCreateSteps, checkPending } from "./runSteps.js";
+import { runCreateSteps } from "./runSteps.js";
 import { CREATE_STEPS, type PendingStep } from "./steps.js";
 import { INITIAL_WIZARD, wizardReducer } from "./wizardReducer.js";
 
@@ -78,7 +78,10 @@ export function useCreateWizard(
       const split = await api.seeds(admin);
       const signed = await sign(split.tx.cbor);
       const submission = submissionOf(split.tx.cbor, signed);
-      await api.submit(submission.cbor, admin, true, submission.witnesses);
+      await api.submit(submission.cbor, admin, false, submission.witnesses);
+      await waitForTx(split.tx.hash, admin, (attempt) =>
+        dispatch({ type: "activity", text: `Waiting for the split to land (${attempt + 1})` }),
+      );
     } catch (error) {
       dispatch({
         type: "failure",
@@ -139,7 +142,9 @@ export function useCreateWizard(
     dispatch({ type: "activity", text: `Step ${pending.index + 1} of 4: checking the sent transaction` });
     let landed = false;
     try {
-      landed = await checkPending(pending.hash, admin ?? "");
+      landed = await waitForTx(pending.hash, admin ?? "", (attempt) =>
+        dispatch({ type: "activity", text: `Checking the sent transaction (${attempt + 1})` }),
+      );
     } catch (error) {
       dispatch({
         type: "failure",

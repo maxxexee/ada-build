@@ -35,6 +35,7 @@ const SETTLEMENT_TIMEOUT_MS = 90_000;
 const POLL_MS = 2_000;
 const MIN_SEED_LOVELACE = 5_000_000n;
 
+
 /**
  * Builds this process made whose transaction the chain has not indexed yet.
  *
@@ -45,7 +46,6 @@ const MIN_SEED_LOVELACE = 5_000_000n;
  * chain and waiting as it did before.
  */
 const PENDING_TTL_MS = 15 * 60_000;
-const FAST_CREATE = process.env.GLASSWING_FAST_CREATE === "1";
 const pendingByKey = new Map<string, { built: BuiltTx; at: number }>();
 
 function remember(key: string, built: BuiltTx): void {
@@ -124,6 +124,24 @@ async function freshAdaSeed(
   );
 }
 
+/** One read: has the provider indexed this transaction or an output of it? */
+async function isIndexed(
+  chain: AppChain,
+  txHash: string,
+  address: string | null,
+): Promise<boolean> {
+  if (address) {
+    const utxos = await chain.provider.fetchAddressUTxOs(address);
+    if (utxos.some((utxo) => utxo.input.txHash === txHash)) return true;
+  }
+  try {
+    return Boolean(await chain.provider.fetchTxInfo(txHash));
+  } catch {
+    return false;
+  }
+}
+
+/** Holds the request open for `wait: true` callers, such as the e2e harness. */
 async function confirmTx(
   chain: AppChain,
   txHash: string,
@@ -131,15 +149,7 @@ async function confirmTx(
 ): Promise<boolean> {
   const deadline = Date.now() + SETTLEMENT_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if (address) {
-      const utxos = await chain.provider.fetchAddressUTxOs(address);
-      if (utxos.some((utxo) => utxo.input.txHash === txHash)) return true;
-    }
-    try {
-      if (await chain.provider.fetchTxInfo(txHash)) return true;
-    } catch {
-      // Not indexed yet; keep polling.
-    }
+    if (await isIndexed(chain, txHash, address)) return true;
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
   return false;
@@ -170,6 +180,18 @@ async function handleSettings(
   const draft = toVaultDraft(json, env);
   const seed = await unspentAda(chain, draft.adminAddress, json.seeds.settings);
   if (!seed) {
+    // A retry after a lost response: the seed is spent because this step's own
+    // transaction landed. Report the step as done so the wizard moves on.
+    const scripts = scriptsFor(draft);
+    const existing = await readSettingsUtxo(
+      chain.provider,
+      scripts.settingsAddress,
+      scripts.settingsUnit,
+    );
+    if (existing) {
+      response.json({ draft: encodeDraft(json), tx: null, completed: true });
+      return;
+    }
     throw new HttpError(409, "stale_draft", "The seed UTxO has been spent; request a new draft");
   }
   const tx = await buildSettings(chain, draft, seed);
@@ -333,13 +355,11 @@ async function handleSubmit(
     const message = error instanceof Error ? error.message : String(error);
     throw new HttpError(502, "chain_rejected", message.slice(0, 300));
   }
-  // `wait: false` keeps the default contract (submit resolves on inclusion) and
-  // lets the create wizard broadcast all four steps before the first confirms.
-  //
-  // It is off unless GLASSWING_FAST_CREATE=1: building a step on an unconfirmed
-  // predecessor still produces, on some wallets, a transaction the ledger refuses
-  // for insufficient collateral, so the waiting path stays the default.
-  if (body.wait === false && FAST_CREATE) {
+  // `wait: false` answers as soon as the transaction is broadcast and lets the
+  // client poll. A proxy in front of this server cuts a slow HTTP request, and a
+  // cut request looks like a failure after the transaction has already landed.
+  // The create wizard waits on /api/tx/status for that reason.
+  if (body.wait === false) {
     response.json({ txHash, confirmed: false });
     return;
   }
@@ -366,7 +386,8 @@ async function handleTxStatus(
   if (body.address !== undefined && typeof body.address !== "string") {
     throw new HttpError(400, "invalid_request", "address must be a string");
   }
-  const confirmed = await confirmTx(chain, body.txHash, (body.address as string) ?? null);
+  // One read. The client polls, because a long hold is what a proxy cuts.
+  const confirmed = await isIndexed(chain, body.txHash, (body.address as string) ?? null);
   response.json({ txHash: body.txHash, confirmed });
 }
 

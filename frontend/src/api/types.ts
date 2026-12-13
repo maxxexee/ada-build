@@ -72,7 +72,9 @@ export type TxEnvelope = {
 
 export type CreateStepResult = {
   draft: string;
-  tx: TxEnvelope;
+  /** Null when the step is already on chain and needs no signature. */
+  tx: TxEnvelope | null;
+  completed?: boolean;
   address?: string;
 };
 
