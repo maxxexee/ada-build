@@ -336,6 +336,47 @@ export function isRefusal(message: string): boolean {
   return REFUSAL_MARKS.some((mark) => lower.includes(mark));
 }
 
+/**
+ * A child transaction can name an input the node has not received yet, because
+ * its parent is still travelling between nodes. The signed bytes stay valid, so
+ * the same transaction is sent again a few seconds later.
+ */
+const RETRY_MARKS = ["badinputsutxo", "input is spent", "missingtxin", "unknown input"];
+const SUBMIT_RETRIES = 6;
+const SUBMIT_RETRY_MS = 7_000;
+
+export function isRetryableRefusal(message: string): boolean {
+  const lower = message.toLowerCase();
+  return RETRY_MARKS.some((mark) => lower.includes(mark));
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Sends the signed transaction. The create steps spend each other's outputs, so
+ * a step that arrives before its parent is refused with an unknown input: wait
+ * for the parent, then send the very same bytes again.
+ */
+async function submitWithRetry(
+  chain: AppChain,
+  signed: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  let message = "";
+  for (let attempt = 0; attempt <= SUBMIT_RETRIES; attempt += 1) {
+    try {
+      await chain.provider.submitTx(signed);
+      return { ok: true };
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+      if (!isRetryableRefusal(message) || attempt === SUBMIT_RETRIES) break;
+      await sleep(SUBMIT_RETRY_MS);
+    }
+  }
+  return { ok: false, message };
+}
+
 async function handleSubmit(
   request: Request,
   response: Response,
@@ -381,10 +422,9 @@ async function handleSubmit(
       ? await addWitnesses(cbor, ...(witnesses as string[]))
       : cbor;
   const txHash = resolveTxHash(signed);
-  try {
-    await chain.provider.submitTx(signed);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+  const sent = await submitWithRetry(chain, signed);
+  if (!sent.ok) {
+    const message = sent.message;
     // A refusal is final: the client must not poll for a transaction the node
     // will never hold. Anything else (a timeout, a provider 5xx) may still have
     // reached the network, so the client checks the hash instead.
