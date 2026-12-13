@@ -328,11 +328,15 @@ export async function buildSpend(
   const lower = slotStart(builder, Date.now());
   const interval = draft.config.intervalMs;
   const period = (Math.floor(lower / interval) + 1) * interval;
+  // The build clock can run ahead of the node that receives the transaction,
+  // and a trade that starts in the future is refused as not yet valid. Start
+  // five minutes back, but never before the period the policy records.
+  const validFrom = Math.max(period - interval, lower - 300_000);
   // Ten minutes, not two. A person has to open a wallet, read the transaction
   // and approve it; a two minute trade expires while they read. The upper bound
   // still never leaves the period the policy records.
   const validUntil = Math.min(period - 1, lower + 600_000);
-  if (validUntil <= lower) throw new Error("Too close to the period boundary");
+  if (validUntil <= validFrom) throw new Error("Too close to the period boundary");
 
   const current = vault.period ?? { period: 0, accSpend: 0, accFee: 0 };
   const { state: nextState, swept } = nextPeriodState(
@@ -367,7 +371,7 @@ export async function buildSpend(
     ]),
     signers: [draft.agentKeyHash],
     spenderScripts: [scripts.policy, scripts.allowlist, scripts.feeCap],
-    validFrom: lower,
+    validFrom,
     validUntil,
   });
   if (feePayout.length > 0) {
