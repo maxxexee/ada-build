@@ -328,7 +328,10 @@ export async function buildSpend(
   const lower = slotStart(builder, Date.now());
   const interval = draft.config.intervalMs;
   const period = (Math.floor(lower / interval) + 1) * interval;
-  const validUntil = Math.min(period - 1, lower + 120_000);
+  // Ten minutes, not two. A person has to open a wallet, read the transaction
+  // and approve it; a two minute trade expires while they read. The upper bound
+  // still never leaves the period the policy records.
+  const validUntil = Math.min(period - 1, lower + 600_000);
   if (validUntil <= lower) throw new Error("Too close to the period boundary");
 
   const current = vault.period ?? { period: 0, accSpend: 0, accFee: 0 };
