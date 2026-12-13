@@ -10,6 +10,7 @@ type SignStepProps = {
   busy: boolean;
   pending: boolean;
   needsSeeds: boolean;
+  seedSent: boolean;
   startedAt: number;
   vaultAddress: string | null;
   onRetry: () => void;
@@ -64,6 +65,7 @@ export function SignStep({
   busy,
   pending,
   needsSeeds,
+  seedSent,
   startedAt,
   vaultAddress,
   onRetry,
@@ -123,7 +125,7 @@ export function SignStep({
           </Notice>
           <div className="card-actions">
             <button type="button" className="btn primary" onClick={onPrepareSeeds} disabled={busy}>
-              {busy ? "working" : "Make the two UTxOs"}
+              {busy ? "working" : seedSent ? "Check the split again" : "Make the two UTxOs"}
             </button>
             <button type="button" className="btn" onClick={onRestart} disabled={busy}>
               Start a new draft

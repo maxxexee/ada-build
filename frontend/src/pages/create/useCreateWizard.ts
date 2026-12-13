@@ -76,17 +76,43 @@ export function useCreateWizard(
     }
   }
 
-  /** One extra signature: two pure ADA UTxOs, then the draft runs again. */
+  /**
+   * One extra signature: two pure ADA UTxOs, then the draft runs again. A split
+   * that is already sent is checked, never sent twice.
+   */
   async function prepareSeeds() {
     if (!admin) return;
+    if (state.seedTx) {
+      await settleSeeds(state.seedTx);
+      return;
+    }
     dispatch({ type: "seeds" });
+    let hash = "";
     try {
       const split = await api.seeds(admin);
       const signed = await sign(split.tx.cbor);
       const submission = submissionOf(split.tx.cbor, signed);
       await api.submit(submission.cbor, admin, false, submission.witnesses);
-      await waitForTx(split.tx.hash, admin, {
-        attempts: 20,
+      hash = split.tx.hash;
+      dispatch({ type: "seedTx", hash });
+    } catch (error) {
+      dispatch({
+        type: "failure",
+        index: null,
+        message: describeError(error),
+        pending: null,
+        seeds: true,
+      });
+      return;
+    }
+    await settleSeeds(hash);
+  }
+
+  async function settleSeeds(hash: string) {
+    let landed = false;
+    try {
+      landed = await waitForTx(hash, admin ?? "", {
+        attempts: SETTLE_ATTEMPTS,
         onAttempt: (attempt) =>
           dispatch({ type: "activity", text: `Waiting for the split to land (${attempt + 1})` }),
       });
@@ -100,6 +126,18 @@ export function useCreateWizard(
       });
       return;
     }
+    if (!landed) {
+      dispatch({
+        type: "failure",
+        index: null,
+        message: "The split is sent but still not in a block. Check the split again in a minute.",
+        pending: null,
+        seeds: true,
+      });
+      return;
+    }
+    // The split is on chain; the next draft decides whether it was enough.
+    dispatch({ type: "seedTx", hash: null });
     await start();
   }
 

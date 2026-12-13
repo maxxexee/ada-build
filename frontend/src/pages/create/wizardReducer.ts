@@ -15,6 +15,8 @@ export type WizardState = {
   failedAt: number | null;
   busy: boolean;
   needsSeeds: boolean;
+  /** A seed split that is sent and not yet indexed. */
+  seedTx: string | null;
   startedAt: number;
   vaultAddress: string | null;
 };
@@ -32,6 +34,7 @@ export type WizardAction =
   | { type: "vault"; address: string }
   | { type: "failure"; index: number | null; message: string; pending: PendingStep | null; seeds?: boolean }
   | { type: "seeds" }
+  | { type: "seedTx"; hash: string | null }
   | { type: "idle" }
   | { type: "reset" };
 
@@ -51,6 +54,7 @@ export const INITIAL_WIZARD: WizardState = {
   failedAt: null,
   busy: false,
   needsSeeds: false,
+  seedTx: null,
   startedAt: 0,
   vaultAddress: null,
 };
@@ -88,7 +92,10 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "activity":
       return { ...state, activity: action.text };
     case "draft":
-      return { ...state, draft: action.draft };
+      // A draft means the seeds exist, so a sent split is no longer pending.
+      return { ...state, draft: action.draft, seedTx: null };
+    case "seedTx":
+      return { ...state, seedTx: action.hash };
     case "step":
       return {
         ...state,
