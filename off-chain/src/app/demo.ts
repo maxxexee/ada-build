@@ -160,6 +160,9 @@ async function handOver(
     headers: { "PAYMENT-SIGNATURE": encodeHeader(payload) },
   });
   const text = await response.text();
+  console.log(
+    `[demo.chat] merchant answered ${response.status} ${text.slice(0, 160)}`,
+  );
   const receiptHeader = response.headers.get("PAYMENT-RESPONSE");
   const receipt = receiptHeader
     ? decodeHeader<SettlementResponse>(receiptHeader)
@@ -216,7 +219,7 @@ async function buy(
   const handed = await handOver(url, required, accepted, signed);
   if (handed.status !== 200) {
     job.state = "refused";
-    job.reply = `The merchant refused the payment: ${handed.text.slice(0, 200)}`;
+    job.reply = `The merchant refused the payment (HTTP ${handed.status}): ${handed.text.slice(0, 200)}`;
     return;
   }
   const txHash = handed.receipt?.transaction || built.txHash;
