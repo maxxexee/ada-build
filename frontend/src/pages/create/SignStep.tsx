@@ -9,10 +9,12 @@ type SignStepProps = {
   failure: string | null;
   busy: boolean;
   pending: boolean;
+  needsSeeds: boolean;
   startedAt: number;
   vaultAddress: string | null;
   onRetry: () => void;
   onRestart: () => void;
+  onPrepareSeeds: () => void;
 };
 
 const LABEL: Record<StepStatus, string> = {
@@ -60,15 +62,17 @@ export function SignStep({
   failure,
   busy,
   pending,
+  needsSeeds,
   startedAt,
   vaultAddress,
   onRetry,
   onRestart,
+  onPrepareSeeds,
 }: SignStepProps) {
   const seconds = useElapsedSeconds(startedAt);
   const failed = progress.some((status) => status === "error");
   const canRetry = failed || pending;
-  const canRestart = canRetry || failure !== null;
+  const canRestart = (canRetry || failure !== null) && !needsSeeds;
 
   return (
     <section className="card">
@@ -102,10 +106,27 @@ export function SignStep({
         </Notice>
       ) : null}
 
-      {failure && !pending ? (
+      {failure && !pending && !needsSeeds ? (
         <Notice kind="error" title="The wizard stopped">
           {failure}
         </Notice>
+      ) : null}
+
+      {needsSeeds ? (
+        <>
+          <Notice kind="info" title="Two clean ADA UTxOs are missing">
+            {failure} The wizard can make both in one extra signature, paid
+            from this wallet.
+          </Notice>
+          <div className="card-actions">
+            <button type="button" className="btn primary" onClick={onPrepareSeeds} disabled={busy}>
+              {busy ? "working" : "Make the two UTxOs"}
+            </button>
+            <button type="button" className="btn" onClick={onRestart} disabled={busy}>
+              Start a new draft
+            </button>
+          </div>
+        </>
       ) : null}
 
       {canRestart ? (

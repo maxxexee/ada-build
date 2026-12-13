@@ -1,9 +1,10 @@
 import { useReducer } from "react";
 
 import { loadAgent } from "../../agent/key.js";
-import { api } from "../../api/client.js";
+import { api, ApiError } from "../../api/client.js";
 import type { DraftInput } from "../../api/types.js";
 import { describeError } from "../../lib/errors.js";
+import { submissionOf } from "../../lib/tx.js";
 import { navigate } from "../../router.js";
 import { runCreateSteps, checkPending } from "./runSteps.js";
 import { CREATE_STEPS, type PendingStep } from "./steps.js";
@@ -58,8 +59,37 @@ export function useCreateWizard(
       dispatch({ type: "draft", draft: created.draft });
       await run(created.draft, 0, null);
     } catch (error) {
-      dispatch({ type: "failure", index: null, message: describeError(error), pending: null });
+      const seeds = error instanceof ApiError && error.code === "insufficient_seeds";
+      dispatch({
+        type: "failure",
+        index: null,
+        message: describeError(error),
+        pending: null,
+        seeds,
+      });
     }
+  }
+
+  /** One extra signature: two pure ADA UTxOs, then the draft runs again. */
+  async function prepareSeeds() {
+    if (!admin) return;
+    dispatch({ type: "seeds" });
+    try {
+      const split = await api.seeds(admin);
+      const signed = await sign(split.tx.cbor);
+      const submission = submissionOf(split.tx.cbor, signed);
+      await api.submit(submission.cbor, admin, true, submission.witnesses);
+    } catch (error) {
+      dispatch({
+        type: "failure",
+        index: null,
+        message: describeError(error),
+        pending: null,
+        seeds: true,
+      });
+      return;
+    }
+    await start();
   }
 
   async function run(draft: string, from: number, address: string | null) {
@@ -142,6 +172,7 @@ export function useCreateWizard(
     setForm: (form: typeof state.form) => dispatch({ type: "form", form }),
     setPhrase: (phrase: string) => dispatch({ type: "phrase", phrase }),
     start: () => void start(),
+    prepareSeeds: () => void prepareSeeds(),
     retry,
     restart: () => dispatch({ type: "reset" }),
   };

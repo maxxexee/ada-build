@@ -43,6 +43,7 @@ unsigned CBOR; the client signs it and posts the signed CBOR to
 
 ```
 POST /api/vaults/draft               pick seeds, validate config, return draft
+POST /api/vaults/seeds               split two pure ADA UTxOs for the seeds
 POST /api/vaults/create/settings     launch the settings script
 POST /api/vaults/create/wallet       mint the vault NFT, return its address
 POST /api/vaults/create/permissions  install the three spenders, publish reference scripts
@@ -67,6 +68,12 @@ POST /api/vaults/create/fund         deposit ADA and USDM, send the agent its fe
 
 Returns `{ "draft": "<base64url>" }`. The draft holds no secrets; round-trip it
 opaque on every later create call.
+
+A vault uses two seeds, and each seed is a UTxO that holds only ADA. A wallet
+that does not have two of at least 5 ADA gets `400 insufficient_seeds` with the
+count it does have. The client then calls `/api/vaults/seeds` with
+`{ "adminAddress": "addr_test1…" }`, signs the returned transaction, and posts
+it to `/api/tx/submit` before it asks for a draft again.
 
 Validation, all `400 invalid_request`:
 

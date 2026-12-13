@@ -115,6 +115,8 @@ export const api = {
       `/api/vaults/${encodeURIComponent(address)}/payments?limit=${limit}`,
     ),
   draft: (input: DraftInput) => post<{ draft: string }>("/api/vaults/draft", input),
+  seeds: (adminAddress: string) =>
+    post<{ tx: TxEnvelope }>("/api/vaults/seeds", { adminAddress }, CHAIN_TIMEOUT_MS),
   createStep: (step: CreateStepName, draft: string) =>
     post<CreateStepResult>(`/api/vaults/create/${step}`, { draft }, CHAIN_TIMEOUT_MS),
   submit: (cbor: string, address: string | null, wait = true, witnesses?: string[]) =>

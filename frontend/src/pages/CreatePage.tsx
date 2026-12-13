@@ -82,10 +82,12 @@ export function CreatePage({ health }: { health: Health | null }) {
           failure={wizard.failure}
           busy={wizard.busy}
           pending={wizard.pending !== null}
+          needsSeeds={wizard.needsSeeds}
           startedAt={wizard.startedAt}
           vaultAddress={wizard.vaultAddress}
           onRetry={wizard.retry}
           onRestart={wizard.restart}
+          onPrepareSeeds={wizard.prepareSeeds}
         />
       ) : null}
 

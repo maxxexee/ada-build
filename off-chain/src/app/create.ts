@@ -4,6 +4,7 @@ import type { Express, Request, Response } from "express";
 import {
   buildFund,
   buildPermissions,
+  buildSeedSplit,
   buildSettings,
   buildWalletMint,
   outputOfBuild,
@@ -369,8 +370,23 @@ async function handleTxStatus(
   response.json({ txHash: body.txHash, confirmed });
 }
 
+/** Two pure ADA outputs, so a wallet with no seeds can still create a vault. */
+async function handleSeeds(
+  request: Request,
+  response: Response,
+  chain: AppChain,
+): Promise<void> {
+  const adminAddress = request.body?.adminAddress;
+  if (typeof adminAddress !== "string" || !adminAddress.startsWith("addr")) {
+    throw new HttpError(400, "invalid_request", "adminAddress must be a Cardano address");
+  }
+  const tx = await buildSeedSplit(chain, adminAddress);
+  response.json({ tx: view(tx, "seeds", "Split two ADA UTxOs for the seeds") });
+}
+
 export function registerCreateRoutes(app: Express, env: AppEnv, chain: AppChain): void {
   app.post("/api/vaults/draft", route((q, s) => handleDraft(q, s, env, chain)));
+  app.post("/api/vaults/seeds", route((q, s) => handleSeeds(q, s, chain)));
   app.post("/api/vaults/create/settings", route((q, s) => handleSettings(q, s, env, chain)));
   app.post("/api/vaults/create/wallet", route((q, s) => handleWallet(q, s, env, chain)));
   app.post("/api/vaults/create/permissions", route((q, s) => handlePermissions(q, s, env, chain)));

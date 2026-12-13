@@ -63,6 +63,8 @@ export type VaultDraft = {
 const PAYOUT_ADA = 2_000_000n;
 const AGENT_FEE_ADA = 5_000_000n;
 const DEPOSIT_ADA = 30_000_000n;
+/** Matches MIN_SEED_LOVELACE in app/drafts.ts. */
+const MIN_SEED_ADA = 5_000_000n;
 const TOP_UP_LOVELACE = 2_000_000n;
 /** Lovelace a swept fee output carries to satisfy min UTxO. */
 const FEE_OUTPUT_ADA = 1_500_000n;
@@ -99,6 +101,27 @@ async function build(
 export function outputOfBuild(built: BuiltTx, address: string): UTxO | null {
   const found = built.outputs.find((entry) => entry.address === address);
   return found ? toMeshUtxo(found) : null;
+}
+
+/**
+ * Two outputs that hold only ADA, for the settings and wallet seeds.
+ *
+ * A create needs one pure ADA UTxO per seed. A wallet whose ADA sits in one
+ * UTxO, or in UTxOs that carry the payment asset, has none, so the wizard
+ * offers this split instead of asking the user to do it in their wallet.
+ */
+export async function buildSeedSplit(
+  chain: Chain,
+  address: string,
+): Promise<UnsignedTx> {
+  return build(
+    chain,
+    [
+      output({ address, value: { lovelace: MIN_SEED_ADA } }),
+      output({ address, value: { lovelace: MIN_SEED_ADA } }),
+    ],
+    address,
+  );
 }
 
 export async function buildSettings(

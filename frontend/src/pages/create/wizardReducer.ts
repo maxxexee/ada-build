@@ -14,6 +14,7 @@ export type WizardState = {
   pending: PendingStep | null;
   failedAt: number | null;
   busy: boolean;
+  needsSeeds: boolean;
   startedAt: number;
   vaultAddress: string | null;
 };
@@ -29,7 +30,8 @@ export type WizardAction =
   | { type: "draft"; draft: string }
   | { type: "step"; index: number; status: StepStatus }
   | { type: "vault"; address: string }
-  | { type: "failure"; index: number | null; message: string; pending: PendingStep | null }
+  | { type: "failure"; index: number | null; message: string; pending: PendingStep | null; seeds?: boolean }
+  | { type: "seeds" }
   | { type: "idle" }
   | { type: "reset" };
 
@@ -48,6 +50,7 @@ export const INITIAL_WIZARD: WizardState = {
   pending: null,
   failedAt: null,
   busy: false,
+  needsSeeds: false,
   startedAt: 0,
   vaultAddress: null,
 };
@@ -69,6 +72,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
         failure: null,
         pending: null,
         busy: true,
+        needsSeeds: false,
         vaultAddress: null,
       };
     case "resume":
@@ -100,8 +104,17 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
         failure: action.message,
         failedAt: action.index,
         pending: action.pending,
+        needsSeeds: action.seeds ?? false,
         activity: null,
         busy: false,
+      };
+    case "seeds":
+      return {
+        ...state,
+        activity: "Waiting for your wallet signature",
+        failure: null,
+        needsSeeds: false,
+        busy: true,
       };
     case "idle":
       return { ...state, busy: false, activity: null, pending: null };

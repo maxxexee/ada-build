@@ -180,8 +180,8 @@ export function pickSeeds(utxos: UtxoLike[]): { settings: OutRef; wallet: OutRef
   if (pure.length < 2) {
     throw new HttpError(
       400,
-      "invalid_request",
-      "admin wallet needs two pure ADA UTxOs of at least 5 ADA for the seeds",
+      "insufficient_seeds",
+      `This wallet has ${pure.length} ADA-only UTxO${pure.length === 1 ? "" : "s"} of at least 5 ADA. A vault needs two, one per script seed.`,
     );
   }
   return { settings: outrefOf(pure[0]), wallet: outrefOf(pure[1]) };
