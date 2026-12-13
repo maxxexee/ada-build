@@ -1,10 +1,15 @@
-import { CREATE_STEPS, type StepStatus } from "./steps.js";
+import { useEffect, useState } from "react";
+
 import { Notice } from "../../ui/Notice.js";
+import { CREATE_STEPS, type StepStatus } from "./steps.js";
 
 type SignStepProps = {
   progress: StepStatus[];
+  activity: string | null;
   failure: string | null;
   busy: boolean;
+  pending: boolean;
+  startedAt: number;
   vaultAddress: string | null;
   onRetry: () => void;
   onRestart: () => void;
@@ -12,20 +17,58 @@ type SignStepProps = {
 
 const LABEL: Record<StepStatus, string> = {
   waiting: "queued",
-  active: "in your wallet",
+  active: "running",
   done: "done",
   error: "stopped",
 };
 
+function useElapsedSeconds(startedAt: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    if (startedAt === 0) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [startedAt]);
+  if (startedAt === 0) return 0;
+  return Math.max(0, Math.floor((now - startedAt) / 1000));
+}
+
+function StepList({ progress }: { progress: StepStatus[] }) {
+  return (
+    <ol className="steps">
+      {CREATE_STEPS.map((step, index) => {
+        const status = progress[index] ?? "waiting";
+        return (
+          <li key={step.name} className={`step ${status}`}>
+            <span className="step-index">{index + 1}</span>
+            <div className="step-body">
+              <span className="step-title">{step.title}</span>
+              <span className="step-detail">{step.detail}</span>
+            </div>
+            <span className="step-state">{LABEL[status]}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function SignStep({
   progress,
+  activity,
   failure,
   busy,
+  pending,
+  startedAt,
   vaultAddress,
   onRetry,
   onRestart,
 }: SignStepProps) {
+  const seconds = useElapsedSeconds(startedAt);
   const failed = progress.some((status) => status === "error");
+  const canRetry = failed || pending;
+  const canRestart = canRetry || failure !== null;
 
   return (
     <section className="card">
@@ -35,21 +78,17 @@ export function SignStep({
         ready once the last transaction is in a block.
       </p>
 
-      <ol className="steps">
-        {CREATE_STEPS.map((step, index) => {
-          const status = progress[index] ?? "waiting";
-          return (
-            <li key={step.name} className={`step ${status}`}>
-              <span className="step-index">{index + 1}</span>
-              <div className="step-body">
-                <span className="step-title">{step.title}</span>
-                <span className="step-detail">{step.detail}</span>
-              </div>
-              <span className="step-state">{LABEL[status]}</span>
-            </li>
-          );
-        })}
-      </ol>
+      <StepList progress={progress} />
+
+      {activity && (busy || pending) ? (
+        <p className="progress-line">
+          <span className="progress-dot" aria-hidden="true" />
+          <span role="status">{activity}</span>
+          <span className="progress-clock mono" aria-hidden="true">
+            {seconds}s
+          </span>
+        </p>
+      ) : null}
 
       {vaultAddress ? (
         <p className="muted mono" title={vaultAddress}>
@@ -57,25 +96,36 @@ export function SignStep({
         </p>
       ) : null}
 
-      {failure ? (
+      {failure && pending ? (
+        <Notice kind="info" title="Sent, not in a block yet">
+          {failure}
+        </Notice>
+      ) : null}
+
+      {failure && !pending ? (
         <Notice kind="error" title="The wizard stopped">
           {failure}
         </Notice>
       ) : null}
 
-      {failed ? (
+      {canRestart ? (
         <div className="card-actions">
           <button type="button" className="btn" onClick={onRestart} disabled={busy}>
             Start a new draft
           </button>
-          <button type="button" className="btn primary" onClick={onRetry} disabled={busy}>
-            {busy ? "retrying" : "Retry this step"}
-          </button>
+          {canRetry ? (
+            <button type="button" className="btn primary" onClick={onRetry} disabled={busy}>
+              {busy ? "working" : pending ? "Check again" : "Retry this step"}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
-      {!failed && busy ? (
-        <p className="hint">Keep this tab open. The draft cannot be recovered after a reload.</p>
+      {busy && !pending ? (
+        <p className="hint">
+          The chain sets the pace: each transaction waits for a block. Keep this
+          tab open, the draft cannot be recovered after a reload.
+        </p>
       ) : null}
     </section>
   );

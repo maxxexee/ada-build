@@ -1626,6 +1626,46 @@ button:disabled input {
   color: var(--danger);
 }
 
+.progress-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.progress-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: progress-pulse 1.4s ease-in-out infinite;
+}
+
+.progress-clock {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+@keyframes progress-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .allow-list {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 import { EMPTY_POLICY, type PolicyForm } from "./PolicyStep.js";
-import { CREATE_STEPS, type StepStatus } from "./steps.js";
+import { CREATE_STEPS, type PendingStep, type StepStatus } from "./steps.js";
 
 export type Stage = "policy" | "agent" | "sign";
 
@@ -9,9 +9,12 @@ export type WizardState = {
   phrase: string;
   draft: string | null;
   progress: StepStatus[];
-  failedAt: number | null;
+  activity: string | null;
   failure: string | null;
+  pending: PendingStep | null;
+  failedAt: number | null;
   busy: boolean;
+  startedAt: number;
   vaultAddress: string | null;
 };
 
@@ -20,10 +23,13 @@ export type WizardAction =
   | { type: "form"; form: PolicyForm }
   | { type: "phrase"; phrase: string }
   | { type: "start" }
+  | { type: "resume" }
+  | { type: "time"; at: number }
+  | { type: "activity"; text: string | null }
   | { type: "draft"; draft: string }
   | { type: "step"; index: number; status: StepStatus }
   | { type: "vault"; address: string }
-  | { type: "failure"; index: number | null; message: string }
+  | { type: "failure"; index: number | null; message: string; pending: PendingStep | null }
   | { type: "idle" }
   | { type: "reset" };
 
@@ -37,9 +43,12 @@ export const INITIAL_WIZARD: WizardState = {
   phrase: "",
   draft: null,
   progress: waiting(),
-  failedAt: null,
+  activity: null,
   failure: null,
+  pending: null,
+  failedAt: null,
   busy: false,
+  startedAt: 0,
   vaultAddress: null,
 };
 
@@ -55,11 +64,25 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       return {
         ...state,
         progress: waiting(),
+        activity: "Preparing the draft",
         failedAt: null,
         failure: null,
+        pending: null,
         busy: true,
         vaultAddress: null,
       };
+    case "resume":
+      return {
+        ...state,
+        activity: "Checking the transaction",
+        failedAt: null,
+        failure: null,
+        busy: true,
+      };
+    case "time":
+      return { ...state, startedAt: action.at };
+    case "activity":
+      return { ...state, activity: action.text };
     case "draft":
       return { ...state, draft: action.draft };
     case "step":
@@ -76,10 +99,12 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
         ...state,
         failure: action.message,
         failedAt: action.index,
+        pending: action.pending,
+        activity: null,
         busy: false,
       };
     case "idle":
-      return { ...state, busy: false };
+      return { ...state, busy: false, activity: null, pending: null };
     case "reset":
       return {
         ...INITIAL_WIZARD,

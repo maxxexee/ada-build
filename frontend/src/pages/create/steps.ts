@@ -2,6 +2,9 @@ import type { CreateStepName } from "../../api/types.js";
 
 export type StepStatus = "waiting" | "active" | "done" | "error";
 
+/** A broadcast transaction the wizard has not seen in a block yet. */
+export type PendingStep = { index: number; hash: string };
+
 export type CreateStep = {
   name: CreateStepName;
   title: string;
@@ -33,3 +36,5 @@ export const CREATE_STEPS: CreateStep[] = [
 
 export const CONFIRM_DELAY_MS = 5_000;
 export const CONFIRM_ATTEMPTS = 12;
+/** One status call can itself wait 90 seconds on the server. */
+export const PENDING_ATTEMPTS = 1;

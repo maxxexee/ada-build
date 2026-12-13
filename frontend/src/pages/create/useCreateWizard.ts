@@ -5,8 +5,11 @@ import { api } from "../../api/client.js";
 import type { DraftInput } from "../../api/types.js";
 import { describeError } from "../../lib/errors.js";
 import { navigate } from "../../router.js";
-import { runCreateSteps } from "./runSteps.js";
+import { runCreateSteps, checkPending } from "./runSteps.js";
+import { CREATE_STEPS, type PendingStep } from "./steps.js";
 import { INITIAL_WIZARD, wizardReducer } from "./wizardReducer.js";
+
+const LAST_INDEX = CREATE_STEPS.length - 1;
 
 export function useCreateWizard(
   admin: string | null,
@@ -34,45 +37,103 @@ export function useCreateWizard(
     };
   }
 
-  async function start() {
-    if (!admin) return;
-    dispatch({ type: "start" });
-    try {
-      const input = draftInput(loadAgent(state.phrase).address);
-      if (!input) return;
-      const created = await api.draft(input);
-      dispatch({ type: "draft", draft: created.draft });
-      await run(created.draft, 0);
-    } catch (error) {
-      dispatch({ type: "failure", index: null, message: describeError(error) });
+  function finish(address: string | null) {
+    dispatch({ type: "idle" });
+    if (address) {
+      const target = address;
+      window.setTimeout(() => navigate(`/vault/${target}`), 700);
     }
   }
 
-  async function run(draft: string, from: number) {
+  async function start() {
+    if (!admin) return;
+    dispatch({ type: "time", at: Date.now() });
+    dispatch({ type: "start" });
+    // Show the four steps at once, so the draft call is not a silent wait.
+    dispatch({ type: "stage", stage: "sign" });
+    try {
+      const input = draftInput(loadAgent(state.phrase).address);
+      if (!input) throw new Error("Connect your admin wallet first.");
+      const created = await api.draft(input);
+      dispatch({ type: "draft", draft: created.draft });
+      await run(created.draft, 0, null);
+    } catch (error) {
+      dispatch({ type: "failure", index: null, message: describeError(error), pending: null });
+    }
+  }
+
+  async function run(draft: string, from: number, address: string | null) {
     if (!admin) return;
     dispatch({ type: "stage", stage: "sign" });
     const result = await runCreateSteps({
       draft,
       from,
       admin,
+      address,
       sign,
       onStep: (index, status) => dispatch({ type: "step", index, status }),
+      onActivity: (text) => dispatch({ type: "activity", text }),
       onDraft: (next) => dispatch({ type: "draft", draft: next }),
-      onAddress: (address) => dispatch({ type: "vault", address }),
+      onAddress: (next) => dispatch({ type: "vault", address: next }),
     });
     if (result.message) {
-      dispatch({ type: "failure", index: result.failedAt, message: result.message });
+      dispatch({
+        type: "failure",
+        index: result.failedAt,
+        message: result.message,
+        pending: result.pending,
+      });
       return;
     }
-    dispatch({ type: "idle" });
-    if (result.address) {
-      const target = result.address;
-      window.setTimeout(() => navigate(`/vault/${target}`), 700);
-    }
+    finish(result.address);
   }
 
   function retry() {
-    if (state.draft && state.failedAt !== null) void run(state.draft, state.failedAt);
+    const { draft, failedAt, pending, vaultAddress } = state;
+    if (!admin || !draft) return;
+    dispatch({ type: "time", at: Date.now() });
+    if (!pending) {
+      dispatch({ type: "resume" });
+      void run(draft, failedAt ?? 0, vaultAddress);
+      return;
+    }
+    void settlePending(pending, draft, vaultAddress);
+  }
+
+  async function settlePending(
+    pending: PendingStep,
+    draft: string,
+    vaultAddress: string | null,
+  ) {
+    dispatch({ type: "resume" });
+    dispatch({ type: "activity", text: `Step ${pending.index + 1} of 4: checking the sent transaction` });
+    let landed = false;
+    try {
+      landed = await checkPending(pending.hash, admin ?? "");
+    } catch (error) {
+      dispatch({
+        type: "failure",
+        index: pending.index,
+        message: describeError(error),
+        pending,
+      });
+      return;
+    }
+    if (!landed) {
+      dispatch({
+        type: "failure",
+        index: pending.index,
+        message: `Step ${pending.index + 1} is sent but still not in a block. Check again in a minute, or start a new draft.`,
+        pending,
+      });
+      return;
+    }
+    dispatch({ type: "step", index: pending.index, status: "done" });
+    if (pending.index >= LAST_INDEX) {
+      finish(vaultAddress);
+      return;
+    }
+    await run(draft, pending.index + 1, vaultAddress);
   }
 
   return {

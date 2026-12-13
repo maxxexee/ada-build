@@ -78,8 +78,11 @@ export function CreatePage({ health }: { health: Health | null }) {
       {wizard.stage === "sign" ? (
         <SignStep
           progress={wizard.progress}
+          activity={wizard.activity}
           failure={wizard.failure}
           busy={wizard.busy}
+          pending={wizard.pending !== null}
+          startedAt={wizard.startedAt}
           vaultAddress={wizard.vaultAddress}
           onRetry={wizard.retry}
           onRestart={wizard.restart}
