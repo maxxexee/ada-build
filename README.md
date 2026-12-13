@@ -18,7 +18,7 @@ Cardano preprod with test funds.
 | Open | What it is | What you should see |
 | --- | --- | --- |
 | **[Live app](https://glasswing-live.brimble.app/app/)** | The hosted dashboard on preprod | The dashboard, with the judge vault one click away |
-| **[Judge vault](https://glasswing-live.brimble.app/app/#/demo)** | The funded vault, with a live payment button | 18.5 tUSDM, 31.5 ADA, one settled payment, the caps |
+| **[Judge vault](https://glasswing.run/app/#/demo)** | The funded vault, with a chat and a live payment button | 14.0 tUSDM, 25.5 ADA, settled payments, the caps |
 | **[Explorer](https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja)** | The same address on Cardanoscan | The vault NFT and the tUSDM holding |
 | **[API health](https://glasswing-live.brimble.app/api/health)** | The live control API | `ok: true`, `preprod`, the USDM unit, the fee |
 
@@ -29,9 +29,11 @@ Cardano preprod with test funds.
 ### The 60 second proof
 
 1. Open the judge vault. The balance and the activity are read from the vault
-address, not from a database. Press **Pay 1.5 USDM**: the vault sends a real
-preprod payment to the merchant wallet and returns the transaction link. The
-explorer shows the same NFT, the holding and the payment.
+address, not from a database. Type a request in the chat: the agent reads the
+merchant's 402 price, pays 1.5 USDM from the vault inside the caps, and shows
+the report the merchant releases after inclusion. Press **Pay 1.5 USDM** for
+the same payment without the x402 step. Both return a real preprod
+transaction, and the explorer shows the same NFT, the holding and the payment.
 2. Read the policy panel. 2 USDM per payment, 10 USDM per 24 hours, one
 allowlisted payee. These are script parameters, not settings you can edit in
 the UI.
@@ -56,7 +58,7 @@ transition, or the transaction cannot be built.
 | Allowlist script | `6f21d7a5c1d01c44ae6d73ca05368a1af770e2f4f9355fe28a2bb4a3` |
 | Fee cap script | `c8ab34a85c715ff89eed579333fe0cf438be25f6e4a8eb8da8bfbd5f` |
 | Allowlisted payee | The merchant, `addr_test1qqcm3ut4...p29uwk` |
-| Balance | 18.50 tUSDM and 31.50 ADA, read from chain |
+| Balance | 14.00 tUSDM and 25.50 ADA, read from chain |
 | Deployment file | [`deployments/preprod.json`](deployments/preprod.json) |
 
 ### Check it without trusting this page
