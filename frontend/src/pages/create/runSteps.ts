@@ -175,13 +175,23 @@ export async function runCreateSteps(input: RunInput): Promise<RunResult> {
   if (lastHash === "") {
     return { address, failedAt: null, message: null, pending: null };
   }
-  if (
-    !(await waitForTx(lastHash, input.admin, {
+  let settled: boolean;
+  try {
+    settled = await waitForTx(lastHash, input.admin, {
       attempts: SETTLE_ATTEMPTS,
       onAttempt: (attempt) =>
         input.onActivity(`All four are sent. Waiting for the last block (${attempt + 1})`),
-    }).catch(() => false))
-  ) {
+    });
+  } catch (error) {
+    input.onStep(LAST_INDEX, "error");
+    return {
+      address,
+      failedAt: LAST_INDEX,
+      message: describeError(error),
+      pending: null,
+    };
+  }
+  if (!settled) {
     return {
       address,
       failedAt: null,

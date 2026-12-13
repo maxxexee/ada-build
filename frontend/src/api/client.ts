@@ -131,7 +131,7 @@ export const api = {
       CHAIN_TIMEOUT_MS,
     ),
   txStatus: (txHash: string, address: string) =>
-    post<{ txHash: string; confirmed: boolean }>(
+    post<{ txHash: string; confirmed: boolean; failed?: string | null }>(
       "/api/tx/status",
       { txHash, address },
       CHAIN_TIMEOUT_MS,

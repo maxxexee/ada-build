@@ -1,4 +1,4 @@
-import { api } from "../api/client.js";
+import { api, ApiError } from "../api/client.js";
 
 /**
  * CIP-30 `signTx` returns a witness set (CBOR map). Some wallets return the
@@ -34,6 +34,10 @@ export async function waitForTx(
     wait.onAttempt?.(attempt);
     const status = await api.txStatus(txHash, address);
     if (status.confirmed) return true;
+    // The node refused it, so no block will ever hold it. Stop now and say why.
+    if (status.failed) {
+      throw new ApiError(502, "chain_rejected", status.failed);
+    }
     await new Promise((resolve) => window.setTimeout(resolve, POLL_DELAY_MS));
   }
   return false;

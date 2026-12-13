@@ -355,6 +355,22 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
+ * A signed transaction the server accepted and is sending. The HTTP answer is
+ * immediate: a proxy in front of this process cuts a slow request, and a cut
+ * request looks like a lost transaction when it was never sent at all.
+ */
+type Queued = {
+  signed: string;
+  address: string | null;
+  state: "sending" | "sent" | "failed";
+  message: string | null;
+  at: number;
+};
+
+const QUEUE_TTL_MS = 15 * 60_000;
+const queuedByHash = new Map<string, Queued>();
+
+/**
  * Sends the signed transaction. The create steps spend each other's outputs, so
  * a step that arrives before its parent is refused with an unknown input: wait
  * for the parent, then send the very same bytes again.
@@ -422,6 +438,33 @@ async function handleSubmit(
       ? await addWitnesses(cbor, ...(witnesses as string[]))
       : cbor;
   const txHash = resolveTxHash(signed);
+  // `wait: false` is the parking lot for the browser: the send runs behind the
+  // response, so no proxy timeout can hide whether it happened. /api/tx/status
+  // reports the outcome.
+  if (body.wait === false) {
+    const cutoff = Date.now() - QUEUE_TTL_MS;
+    for (const [hash, entry] of queuedByHash) {
+      if (entry.at < cutoff) queuedByHash.delete(hash);
+    }
+    const entry: Queued = {
+      signed,
+      address,
+      state: "sending",
+      message: null,
+      at: Date.now(),
+    };
+    queuedByHash.set(txHash, entry);
+    void submitWithRetry(chain, signed).then((sent) => {
+      if (sent.ok) {
+        entry.state = "sent";
+        return;
+      }
+      entry.state = "failed";
+      entry.message = sent.message.slice(0, 300);
+    });
+    response.json({ txHash, confirmed: false, queued: true });
+    return;
+  }
   const sent = await submitWithRetry(chain, signed);
   if (!sent.ok) {
     const message = sent.message;
@@ -432,14 +475,6 @@ async function handleSubmit(
       throw new HttpError(502, "chain_rejected", message.slice(0, 300));
     }
     throw new HttpError(503, "chain_unavailable", message.slice(0, 300));
-  }
-  // `wait: false` answers as soon as the transaction is broadcast and lets the
-  // client poll. A proxy in front of this server cuts a slow HTTP request, and a
-  // cut request looks like a failure after the transaction has already landed.
-  // The create wizard waits on /api/tx/status for that reason.
-  if (body.wait === false) {
-    response.json({ txHash, confirmed: false });
-    return;
   }
   if (!(await confirmTx(chain, txHash, address))) {
     throw new HttpError(
@@ -464,9 +499,23 @@ async function handleTxStatus(
   if (body.address !== undefined && typeof body.address !== "string") {
     throw new HttpError(400, "invalid_request", "address must be a string");
   }
+  const queued = queuedByHash.get(body.txHash);
+  // A send this process is still retrying, or has given up on. A refusal is
+  // final, so the client stops instead of waiting for a block that cannot come.
+  if (queued?.state === "failed") {
+    // The send is over: the node refused it, or the retries ran out while the
+    // parent was still missing. Either way no block will hold it.
+    response.json({
+      txHash: body.txHash,
+      confirmed: false,
+      failed: queued.message ?? "the transaction was not accepted by the node",
+    });
+    return;
+  }
   // One read. The client polls, because a long hold is what a proxy cuts.
   const confirmed = await isIndexed(chain, body.txHash, (body.address as string) ?? null);
-  response.json({ txHash: body.txHash, confirmed });
+  if (confirmed && queued) queuedByHash.delete(body.txHash);
+  response.json({ txHash: body.txHash, confirmed, failed: null });
 }
 
 /** Two pure ADA outputs, so a wallet with no seeds can still create a vault. */
