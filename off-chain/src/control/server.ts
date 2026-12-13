@@ -7,6 +7,8 @@ import express, { type Express, type NextFunction, type Request, type Response }
 
 import type { AppChain } from "../app/chain.js";
 import { registerCreateRoutes } from "../app/create.js";
+import { registerDemoRoutes } from "../app/demo.js";
+import { mountDemoMerchant } from "../app/demoMerchant.js";
 import type { AppEnv } from "../app/env.js";
 import { formatUsdm } from "../app/drafts.js";
 import { sendError } from "../app/http.js";
@@ -142,6 +144,8 @@ export function createApp(env: AppEnv, chain: AppChain): Express {
 
   registerCreateRoutes(app, env, chain);
   registerVaultRoutes(app, env, chain);
+  registerDemoRoutes(app, env, chain);
+  mountDemoMerchant(app, env, chain);
   mountStatic(app);
 
   app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {

@@ -4,6 +4,7 @@ import type { PaymentRow, VaultView } from "../api/types.js";
 import { Address } from "../ui/Address.js";
 import { Notice } from "../ui/Notice.js";
 import { ActivityTable } from "./vault/ActivityTable.js";
+import { ChatPanel } from "./vault/ChatPanel.js";
 import { PolicyPanel } from "./vault/PolicyPanel.js";
 import { SpendChart } from "./vault/SpendChart.js";
 import { VaultStats } from "./vault/VaultStats.js";
@@ -188,9 +189,9 @@ export function DemoVaultPage() {
       <Notice kind="info" title="Funded preprod vault">
         This page shows the funded judge vault on Cardano preprod. The balance,
         the caps and the activity are read from the vault address. Open the
-        explorer for the same state. The button pays 1.5 USDM to an allowlisted
-        address and returns the real transaction. To create your own vault, sign
-        in with a wallet.
+        explorer for the same state. The chat buys a paid report over x402 and
+        the button pays 1.5 USDM to an allowlisted address. Both return the real
+        transaction. To create your own vault, sign in with a wallet.
       </Notice>
 
       {pay.state === "done" ? (
@@ -241,6 +242,7 @@ export function DemoVaultPage() {
         </div>
 
         <aside className="column">
+          <ChatPanel onBought={() => void refresh()} />
           <section className="card">
             <div className="card-head">
               <h2 className="card-title">Actions</h2>

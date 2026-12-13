@@ -1,9 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import type { Express, Request, Response } from "express";
-import { MeshWallet } from "@meshsdk/core";
 
 import { buildClose, buildSpend, scriptsFor } from "../glasswing/build.js";
 import { feeDue } from "../glasswing/protocol.js";
@@ -15,7 +10,15 @@ import {
 } from "../glasswing/read.js";
 import { toMeshUnit } from "../x402/wire.js";
 import type { AppChain } from "./chain.js";
-import { formatUsdm, toVaultDraft, type DraftJson } from "./drafts.js";
+import {
+  DEMO_AMOUNT,
+  demoDraft,
+  hasDemoDraft,
+  hasDemoKey,
+  signWithDemoKey,
+  submitWhenValid,
+} from "./demoVault.js";
+import { formatUsdm, toVaultDraft } from "./drafts.js";
 import type { AppEnv } from "./env.js";
 import { readHistory } from "./history.js";
 import { HttpError, route } from "./http.js";
@@ -359,31 +362,11 @@ function handleList(request: Request, response: Response): void {
 }
 
 /**
- * The judge button. It pays the vault's own agent address, which the derived
- * allowlist always contains, and signs with the demo key this instance holds.
- * The vault caps and the daily budget bound what one press can move. Without
- * GLASSWING_DEMO_KEY the route does not exist, so a normal instance is inert.
+ * The judge button. It pays the vault's own allowlisted merchant and signs with
+ * the demo key this instance holds. The vault caps and the daily budget bound
+ * what one press can move. Without GLASSWING_DEMO_KEY the route does not exist,
+ * so a normal instance is inert.
  */
-const DEMO_AMOUNT = 1_500_000n;
-
-function demoDraftPath(): string {
-  return join(dirname(fileURLToPath(import.meta.url)), "../../../deployments/demo-draft.json");
-}
-
-function demoDraft(env: AppEnv): {
-  raw: DraftJson;
-  draft: ReturnType<typeof toVaultDraft>;
-  address: string;
-} {
-  const path = demoDraftPath();
-  if (!existsSync(path)) {
-    throw new HttpError(404, "demo_disabled", "This instance has no demo vault");
-  }
-  const raw = JSON.parse(readFileSync(path, "utf8")) as DraftJson;
-  const draft = toVaultDraft(raw, env);
-  return { raw, draft, address: scriptsFor(draft).address };
-}
-
 /**
  * Put the demo vault into the local index at startup. The index holds the
  * policy parameters, which cannot be read back from the vault address, so
@@ -392,8 +375,7 @@ function demoDraft(env: AppEnv): {
  * demo draft; a normal instance stays inert.
  */
 export function seedDemoVault(env: AppEnv): void {
-  if ((process.env.GLASSWING_DEMO_KEY ?? "").trim() === "") return;
-  if (!existsSync(demoDraftPath())) return;
+  if (!hasDemoKey() || !hasDemoDraft()) return;
   const { raw, address } = demoDraft(env);
   if (findVault(address)) return;
   upsertVault({
@@ -410,8 +392,7 @@ async function handleDemoPay(
   env: AppEnv,
   chain: AppChain,
 ): Promise<void> {
-  const phrase = (process.env.GLASSWING_DEMO_KEY ?? "").trim();
-  if (phrase === "") {
+  if (!hasDemoKey()) {
     throw new HttpError(404, "demo_disabled", "This instance has no demo key");
   }
   const { draft, address } = demoDraft(env);
@@ -438,26 +419,8 @@ async function handleDemoPay(
     payTo,
     amount: DEMO_AMOUNT,
   });
-  const wallet = new MeshWallet({
-    networkId: env.networkId,
-    key: { type: "mnemonic", words: phrase.split(/\s+/) },
-  });
-  await wallet.init();
-  const signed = await wallet.signTx(built.cbor, false);
-  // The builder opens the validity window at the next slot, so a submit that
-  // lands a few seconds early is rejected. Retry inside the window.
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await chain.provider.submitTx(signed);
-      break;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!message.includes("OutsideValidityIntervalUTxO") || attempt >= 3) {
-        throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 15_000));
-    }
-  }
+  const signed = await signWithDemoKey(env, built.cbor);
+  await submitWhenValid(chain, signed);
 
   response.json({
     txHash: built.txHash,
