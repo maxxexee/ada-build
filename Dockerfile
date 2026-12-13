@@ -30,6 +30,9 @@ WORKDIR /app/off-chain
 
 ENV HOST=0.0.0.0
 ENV PORT=8080
+# An x402 payment arrives as a header, and a script spend is too big for the
+# 16 KiB default the runtime reads.
+ENV NODE_OPTIONS=--max-http-header-size=131072
 ENV GLASSWING_DATA_DIR=/data
 
 EXPOSE 8080
