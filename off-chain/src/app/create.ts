@@ -311,6 +311,31 @@ async function handleFund(
   });
 }
 
+/** A node refusal: the transaction can never be in a block. */
+const REFUSAL_MARKS = [
+  "evaluation failed",
+  "script failed",
+  "badinpututxo",
+  "input is spent",
+  "value not conserved",
+  "outside validity",
+  "outsidevalidityinterval",
+  "missing script",
+  "missingtxin",
+  "utxow",
+  "ppviewhash",
+  "outputtoosmall",
+  "malformed",
+  "already in mempool",
+  "mempool is full",
+  "native script",
+];
+
+function isRefusal(message: string): boolean {
+  const lower = message.toLowerCase();
+  return REFUSAL_MARKS.some((mark) => lower.includes(mark));
+}
+
 async function handleSubmit(
   request: Request,
   response: Response,
@@ -360,7 +385,13 @@ async function handleSubmit(
     await chain.provider.submitTx(signed);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new HttpError(502, "chain_rejected", message.slice(0, 300));
+    // A refusal is final: the client must not poll for a transaction the node
+    // will never hold. Anything else (a timeout, a provider 5xx) may still have
+    // reached the network, so the client checks the hash instead.
+    if (isRefusal(message)) {
+      throw new HttpError(502, "chain_rejected", message.slice(0, 300));
+    }
+    throw new HttpError(503, "chain_unavailable", message.slice(0, 300));
   }
   // `wait: false` answers as soon as the transaction is broadcast and lets the
   // client poll. A proxy in front of this server cuts a slow HTTP request, and a

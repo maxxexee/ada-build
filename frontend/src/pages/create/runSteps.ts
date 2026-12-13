@@ -64,9 +64,13 @@ async function buildWithRetry(
 /**
  * A network error or a 504 arrives after the server may already have broadcast
  * the transaction. Those are the only failures worth checking on chain.
+ *
+ * A 502 with `chain_rejected` is the node's own refusal: that transaction will
+ * never be in a block, so polling for it only wastes three minutes.
  */
 function isAmbiguous(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
+  if (error.code === "chain_rejected") return false;
   return (
     error.status === 0 ||
     error.status === 502 ||
@@ -119,7 +123,15 @@ async function runStep(
     await api.submit(submission.cbor, input.admin, false, submission.witnesses);
   } catch (error) {
     if (!isAmbiguous(error)) {
-      return { kind: "failed", message: describeError(error), pending: null };
+      const refused =
+        error instanceof ApiError && error.code === "chain_rejected"
+          ? "The chain refused this transaction. Nothing was sent. "
+          : "";
+      return {
+        kind: "failed",
+        message: refused + describeError(error),
+        pending: null,
+      };
     }
     input.onActivity(`${label}: checking whether the transaction landed`);
     if (await waitForTx(tx.hash, input.admin, { attempts: 15 }).catch(() => false)) {
