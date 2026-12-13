@@ -194,8 +194,8 @@ export function PolicyStep({
       ) : null}
       <div className="card-actions">
         <span className="hint">
-          The admin wallet needs 45 ADA and two pure ADA UTxOs of 5 ADA for the
-          seeds.
+          The admin wallet needs 60 ADA, and three ADA-only UTxOs of 5 ADA: two
+          seeds and the collateral.
         </span>
         <button type="submit" className="btn primary" disabled={disabled}>
           Continue to the agent key

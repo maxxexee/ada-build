@@ -56,7 +56,7 @@ export function useCreateWizard(
     if (!admin) return;
     dispatch({ type: "time", at: Date.now() });
     dispatch({ type: "start" });
-    // Show the four steps at once, so the draft call is not a silent wait.
+    // Show the step at once, so the draft call is not a silent wait.
     dispatch({ type: "stage", stage: "sign" });
     try {
       const input = draftInput(loadAgent(state.phrase).address);
@@ -77,7 +77,7 @@ export function useCreateWizard(
   }
 
   /**
-   * One extra signature: two pure ADA UTxOs, then the draft runs again. A split
+   * One extra signature: three pure ADA UTxOs, then the draft runs again. A split
    * that is already sent is checked, never sent twice.
    */
   async function prepareSeeds() {

@@ -78,7 +78,15 @@ export type CreateStepResult = {
   address?: string;
 };
 
-export type CreateStepName = "settings" | "wallet" | "permissions" | "fund";
+export type CreateStepName = "create" | "settings" | "wallet" | "permissions" | "fund";
+
+/** The create endpoint answers with every transaction the vault needs. */
+export type CreatePlanResult = {
+  draft: string;
+  txs: TxEnvelope[];
+  address: string;
+  completed?: boolean;
+};
 
 export type DraftInput = {
   adminAddress: string;

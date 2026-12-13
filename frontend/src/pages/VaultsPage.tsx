@@ -111,7 +111,7 @@ function EmptyState() {
       <h2>No vault for this wallet yet</h2>
       <p className="muted">
         Create an on-chain spending account with a per payment cap, a daily budget
-        and an allowlist. Four signatures, then the agent can pay.
+        and an allowlist. Two signatures, then the agent can pay.
       </p>
       <button type="button" className="btn primary" onClick={() => navigate("/new")}>
         Create the first vault

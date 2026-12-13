@@ -25,7 +25,7 @@ import { bundledBlueprint, findValidator } from "../contract.js";
 /**
  * Vault derivation, shared by the demo runtime and the self-serve API. Nothing
  * here touches the chain: given a seed outref and two key hashes it produces
- * every script, address and unit the four creation steps need. The policy
+ * every script, address and unit the create needs. The policy
  * parameters are compiled into the script, which is why the caps cannot be read
  * back from a foreign vault later.
  */

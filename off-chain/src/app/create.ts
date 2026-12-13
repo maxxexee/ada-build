@@ -2,6 +2,7 @@ import { addWitnesses, resolveTxHash, type BuiltTx, type UTxO } from "@meshsdk/c
 import type { Express, Request, Response } from "express";
 
 import {
+  buildCreatePlan,
   buildFund,
   buildPermissions,
   buildSeedSplit,
@@ -10,6 +11,7 @@ import {
   outputOfBuild,
   scriptsFor,
   type UnsignedTx,
+  type VaultDraft,
 } from "../glasswing/build.js";
 import { readSettingsUtxo, readVaultChain } from "../glasswing/read.js";
 import type { OutRef } from "../glasswing/protocol.js";
@@ -26,14 +28,23 @@ import { HttpError, route } from "./http.js";
 import { upsertVault } from "./store.js";
 
 /**
- * The create wizard: draft, four unsigned transactions, one submit endpoint.
- * Every step resolves its inputs from the chain, so the client only carries the
- * draft and cannot make the server build against a state it chose.
+ * The create wizard: a draft, then one request that answers with every unsigned
+ * transaction the vault needs, and one submit endpoint. The build resolves its
+ * inputs from the chain, so the client only carries the draft and cannot make
+ * the server build against a state it chose.
+ *
+ * `POST /api/vaults/create` is what the dashboard calls: two transactions, the
+ * settings script and then the vault NFT with its spenders and the deposit.
+ * The four single step routes stay for the devnet harness and as a fallback.
  */
 
 const SETTLEMENT_TIMEOUT_MS = 90_000;
 const POLL_MS = 2_000;
 const MIN_SEED_LOVELACE = 5_000_000n;
+/** A collateral input must hold at least this much; the node refuses less. */
+const MIN_COLLATERAL_LOVELACE = 5_000_000n;
+/** Deposit, agent fee and fee headroom the paying UTxOs must still cover. */
+const CREATE_FUNDING_LOVELACE = 38_000_000n;
 
 
 /**
@@ -311,6 +322,91 @@ async function handleFund(
   });
 }
 
+/**
+ * The UTxO the create transaction puts up as collateral: the smallest one that
+ * leaves enough ADA behind to pay the deposit, the agent fee and the fees.
+ *
+ * The coin selection never takes it, so a wallet with one large UTxO and no
+ * spare one is refused here with a clear message instead of a node error.
+ */
+function pickCollateral(utxos: UTxO[], exclude: Set<string>): UTxO | null {
+  const spendable = utxos.filter((utxo) => !exclude.has(keyOf(outrefOf(utxo))));
+  const candidates = spendable
+    .filter((utxo) => lovelaceOf(utxo) >= MIN_COLLATERAL_LOVELACE)
+    .sort((a, b) => (lovelaceOf(a) < lovelaceOf(b) ? -1 : 1));
+  for (const candidate of candidates) {
+    const remaining = spendable
+      .filter((utxo) => keyOf(outrefOf(utxo)) !== keyOf(outrefOf(candidate)))
+      .reduce((sum, utxo) => sum + lovelaceOf(utxo), 0n);
+    if (remaining >= CREATE_FUNDING_LOVELACE) return candidate;
+  }
+  return null;
+}
+
+/**
+ * The create as two transactions, built from one chain read: launch the
+ * settings script, then mint the vault with its spenders and its deposit.
+ * A retry after a lost response reports the vault instead of failing.
+ */
+async function handleCreate(
+  request: Request,
+  response: Response,
+  env: AppEnv,
+  chain: AppChain,
+): Promise<void> {
+  const json = decodeDraft(request.body?.draft);
+  const draft: VaultDraft = toVaultDraft(json, env);
+  const scripts = scriptsFor(draft);
+  const utxos = await chain.provider.fetchAddressUTxOs(draft.adminAddress);
+  const byRef = new Map(utxos.map((utxo) => [keyOf(outrefOf(utxo)), utxo]));
+  const settingsSeed = byRef.get(keyOf(json.seeds.settings));
+  const walletSeed = byRef.get(keyOf(json.seeds.wallet));
+
+  if (!settingsSeed || !walletSeed) {
+    const existing = await readVaultChain(chain.provider, scripts.address, unitOf(draft));
+    if (existing) {
+      response.json({
+        draft: encodeDraft(json),
+        txs: [],
+        address: scripts.address,
+        completed: true,
+      });
+      return;
+    }
+    throw new HttpError(409, "stale_draft", "A seed UTxO was spent; start a new draft");
+  }
+
+  const collateralUtxo = pickCollateral(
+    utxos,
+    new Set([keyOf(outrefOf(settingsSeed)), keyOf(outrefOf(walletSeed))]),
+  );
+  if (!collateralUtxo) {
+    throw new HttpError(
+      400,
+      "insufficient_seeds",
+      "This wallet has no ADA UTxO it can spare as collateral. Make the three clean UTxOs first; they fund the two seeds and the collateral.",
+    );
+  }
+
+  const plan = await buildCreatePlan(
+    chain,
+    draft,
+    { settings: settingsSeed, wallet: walletSeed },
+    collateralUtxo,
+  );
+  upsertVault({
+    address: plan.address,
+    nftUnit: scripts.nftUnit,
+    draft: json,
+    createdAt: new Date().toISOString(),
+  });
+  response.json({
+    draft: encodeDraft(json),
+    txs: plan.txs.map((tx) => view(tx, "create", "Create the vault")),
+    address: plan.address,
+  });
+}
+
 /** A node refusal: the transaction can never be in a block. */
 const REFUSAL_MARKS = [
   "evaluation failed",
@@ -535,6 +631,7 @@ async function handleSeeds(
 export function registerCreateRoutes(app: Express, env: AppEnv, chain: AppChain): void {
   app.post("/api/vaults/draft", route((q, s) => handleDraft(q, s, env, chain)));
   app.post("/api/vaults/seeds", route((q, s) => handleSeeds(q, s, chain)));
+  app.post("/api/vaults/create", route((q, s) => handleCreate(q, s, env, chain)));
   app.post("/api/vaults/create/settings", route((q, s) => handleSettings(q, s, env, chain)));
   app.post("/api/vaults/create/wallet", route((q, s) => handleWallet(q, s, env, chain)));
   app.post("/api/vaults/create/permissions", route((q, s) => handlePermissions(q, s, env, chain)));

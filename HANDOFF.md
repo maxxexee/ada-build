@@ -2,7 +2,29 @@
 
 Updated 2026-12-12. Submission deadline 2026-12-13 18:00 UTC.
 
-## 0. Demo runbook
+## 0. Create path (2026-12-13)
+
+The wizard creates a vault in **two signatures**, down from four. One call to
+`POST /api/vaults/create` builds both transactions: the settings script, then
+the vault NFT with its three spenders already in the datum and the deposit in
+the same UTxO, plus 5 ADA to the agent. The API picks the collateral UTxO and
+keeps it out of coin selection, which is what the old fund step was refused for.
+
+One transaction is impossible: the five Plutus scripts are 15 476 bytes and the
+node cap is 16 384. The two built in the devnet run are 3 147 and 13 925 bytes.
+
+A wallet with no spare ADA UTxO gets a split first (three 5 ADA UTxOs). That is
+the only case that needs a third signature.
+
+Verified on the local devnet: `npm run e2e:create` and `npm run e2e:api`. The
+second drives `POST /api/vaults/create`, signs both, spends 1.5 USDM through
+the merchant, refuses both bad payments, reads activity and revokes.
+
+Also fixed: the browser agent run and the API e2e sent the vault UTxO as the
+x402 nonce, which the merchant refused with `unknown_nonce`. They now echo the
+challenge nonce.
+
+## 0.1 Demo runbook
 
 Judge page: <https://glasswing-live.brimble.app/app/#/demo>. Press **Pay 1.5
 USDM**. The server builds the payment, signs it with the agent key and submits

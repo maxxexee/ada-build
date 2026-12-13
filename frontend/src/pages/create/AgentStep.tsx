@@ -153,7 +153,7 @@ export function AgentStep({ phrase, adminAddress, onChange, onNext, onBack }: Ag
           disabled={!saved || identity === null || clash}
           onClick={onNext}
         >
-          Sign the four transactions
+          Create the vault
         </button>
       </div>
     </section>

@@ -11,26 +11,17 @@ export type CreateStep = {
   detail: string;
 };
 
+/**
+ * The create is one request and one or two signatures. The API decides the
+ * count: the settings script is its own transaction because the five Plutus
+ * scripts do not fit in one 16 384 byte transaction.
+ */
 export const CREATE_STEPS: CreateStep[] = [
   {
-    name: "settings",
-    title: "Launch the settings script",
-    detail: "Records the agent key as the only member.",
-  },
-  {
-    name: "wallet",
-    title: "Mint the vault NFT",
-    detail: "The NFT is the vault. Its address cannot be spoofed.",
-  },
-  {
-    name: "permissions",
-    title: "Install the three spenders",
-    detail: "Policy, merchant allowlist and fee cap, published as reference scripts.",
-  },
-  {
-    name: "fund",
-    title: "Deposit and give the agent its fee ADA",
-    detail: "Moves your ADA and the deposit into the vault, and 5 ADA to the agent.",
+    name: "create",
+    title: "Create the vault",
+    detail:
+      "The settings script, the vault NFT, the three spenders and your deposit. Sign each transaction the API builds.",
   },
 ];
 

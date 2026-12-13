@@ -1,10 +1,8 @@
 import { api, ApiError } from "../../api/client.js";
-import type { CreateStepName, CreateStepResult } from "../../api/types.js";
+import type { TxEnvelope } from "../../api/types.js";
 import { describeError } from "../../lib/errors.js";
 import { submissionOf, waitForTx } from "../../lib/tx.js";
 import {
-  CONFIRM_ATTEMPTS,
-  CONFIRM_DELAY_MS,
   CREATE_STEPS,
   SETTLE_ATTEMPTS,
   type PendingStep,
@@ -30,36 +28,9 @@ type RunInput = {
   onAddress: (address: string) => void;
 };
 
-type StepOutcome =
-  | { kind: "landed"; draft: string; address: string | null; hash: string }
-  | { kind: "failed"; message: string; pending: PendingStep | null };
-
 const LAST_INDEX = CREATE_STEPS.length - 1;
 /** The server holds a submit open until the transaction is indexed. */
 const SERVER_WAIT_SECONDS = 90;
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-/** `previous_step_unconfirmed` means the last block is not indexed yet. */
-async function buildWithRetry(
-  name: CreateStepName,
-  draft: string,
-): Promise<CreateStepResult> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await api.createStep(name, draft);
-    } catch (error) {
-      const retryable =
-        error instanceof ApiError &&
-        error.code === "previous_step_unconfirmed" &&
-        attempt < CONFIRM_ATTEMPTS;
-      if (!retryable) throw error;
-      await delay(CONFIRM_DELAY_MS);
-    }
-  }
-}
 
 /**
  * A network error or a 504 arrives after the server may already have broadcast
@@ -80,125 +51,103 @@ function isAmbiguous(error: unknown): boolean {
   );
 }
 
-async function runStep(
-  input: RunInput,
-  index: number,
-  draft: string,
+function failed(
   address: string | null,
-): Promise<StepOutcome> {
-  const label = `Step ${index + 1} of ${CREATE_STEPS.length}`;
-  input.onStep(index, "active");
-  input.onActivity(`${label}: building the transaction`);
-
-  let built: CreateStepResult;
-  try {
-    built = await buildWithRetry(CREATE_STEPS[index]!.name, draft);
-  } catch (error) {
-    return { kind: "failed", message: describeError(error), pending: null };
-  }
-  input.onDraft(built.draft);
-  const nextAddress = built.address ?? address;
-  if (built.address) input.onAddress(built.address);
-
-  if (built.tx === null) {
-    // The chain already holds this step: an earlier attempt sent it and the
-    // response never arrived. Nothing to sign.
-    return { kind: "landed", draft: built.draft, address: nextAddress, hash: "" };
-  }
-  const tx = built.tx;
-
-  input.onActivity(`${label}: approve it in your wallet`);
-  let signed: string;
-  try {
-    signed = await input.sign(tx.cbor);
-  } catch (error) {
-    return { kind: "failed", message: describeError(error), pending: null };
-  }
-
-  const submission = submissionOf(tx.cbor, signed);
-  input.onActivity(`${label}: sent, waiting for a block (up to ${SERVER_WAIT_SECONDS} seconds)`);
-  try {
-    // The server holds the request until the transaction is indexed. `wait:false`
-    // only takes effect on an instance that runs with fast create enabled.
-    await api.submit(submission.cbor, input.admin, false, submission.witnesses);
-  } catch (error) {
-    if (!isAmbiguous(error)) {
-      const refused =
-        error instanceof ApiError && error.code === "chain_rejected"
-          ? "The chain refused this transaction. Nothing was sent. "
-          : "";
-      return {
-        kind: "failed",
-        message: refused + describeError(error),
-        pending: null,
-      };
-    }
-    input.onActivity(`${label}: checking whether the transaction landed`);
-    if (await waitForTx(tx.hash, input.admin, { attempts: 15 }).catch(() => false)) {
-      return { kind: "landed", draft: built.draft, address: nextAddress, hash: tx.hash };
-    }
-    return {
-      kind: "failed",
-      message: describeError(error),
-      pending: { index, hash: tx.hash },
-    };
-  }
-  return { kind: "landed", draft: built.draft, address: nextAddress, hash: tx.hash };
+  message: string,
+  pending: PendingStep | null = null,
+): RunResult {
+  return { address, failedAt: 0, message, pending };
 }
 
 /**
- * Build, sign and send the remaining create steps in order.
+ * Build, sign and send the create.
  *
- * A step that is sent but not yet in a block is returned as `pending`, so a
- * retry checks that transaction instead of rebuilding a step the chain may
- * already hold.
+ * The API answers with every transaction the vault needs: the settings script
+ * first, then the vault NFT with its three spenders and the deposit. Each is
+ * signed in turn and waits for a block before the next, so a failure names the
+ * transaction that stopped and nothing after it is sent.
  */
 export async function runCreateSteps(input: RunInput): Promise<RunResult> {
-  let draft = input.draft;
-  let address = input.address;
-  let index = input.from;
-  let lastHash = "";
+  input.onStep(0, "active");
+  input.onActivity("Building the transactions");
 
-  while (index < CREATE_STEPS.length) {
-    const outcome = await runStep(input, index, draft, address);
-    if (outcome.kind === "failed") {
-      input.onStep(index, "error");
-      return { address, failedAt: index, message: outcome.message, pending: outcome.pending };
-    }
-    draft = outcome.draft;
-    address = outcome.address;
-    if (outcome.hash !== "") lastHash = outcome.hash;
-    input.onStep(index, "done");
-    index += 1;
+  let txs: TxEnvelope[];
+  let address = input.address;
+  try {
+    const plan = await api.createVault(input.draft);
+    input.onDraft(plan.draft);
+    if (plan.address) input.onAddress(plan.address);
+    address = plan.address;
+    txs = plan.txs;
+  } catch (error) {
+    input.onStep(0, "error");
+    return failed(address, describeError(error));
   }
 
-  if (lastHash === "") {
+  if (txs.length === 0) {
+    // The chain already holds the vault: an earlier attempt sent it and the
+    // response never arrived. Nothing to sign.
+    input.onStep(0, "done");
     return { address, failedAt: null, message: null, pending: null };
   }
-  let settled: boolean;
-  try {
-    settled = await waitForTx(lastHash, input.admin, {
-      attempts: SETTLE_ATTEMPTS,
-      onAttempt: (attempt) =>
-        input.onActivity(`All four are sent. Waiting for the last block (${attempt + 1})`),
-    });
-  } catch (error) {
-    input.onStep(LAST_INDEX, "error");
-    return {
-      address,
-      failedAt: LAST_INDEX,
-      message: describeError(error),
-      pending: null,
-    };
+
+  for (let index = 0; index < txs.length; index += 1) {
+    const tx = txs[index]!;
+    const label =
+      txs.length === 1 ? "Transaction" : `Signature ${index + 1} of ${txs.length}`;
+
+    input.onActivity(`${label}: approve it in your wallet`);
+    let signed: string;
+    try {
+      signed = await input.sign(tx.cbor);
+    } catch (error) {
+      input.onStep(0, "error");
+      return failed(address, describeError(error));
+    }
+
+    input.onActivity(`${label}: sent, waiting for a block (up to ${SERVER_WAIT_SECONDS} seconds)`);
+    try {
+      const submission = submissionOf(tx.cbor, signed);
+      // The server answers at once and sends behind the response, so no proxy
+      // timeout can hide whether the transaction went out.
+      await api.submit(submission.cbor, input.admin, false, submission.witnesses);
+    } catch (error) {
+      if (!isAmbiguous(error)) {
+        const refused =
+          error instanceof ApiError && error.code === "chain_rejected"
+            ? "The chain refused this transaction. Nothing was sent. "
+            : "";
+        input.onStep(0, "error");
+        return failed(address, refused + describeError(error));
+      }
+      input.onActivity(`${label}: checking whether the transaction landed`);
+      const landed = await waitForTx(tx.hash, input.admin, { attempts: 15 }).catch(
+        () => false,
+      );
+      if (!landed) {
+        return failed(address, describeError(error), { index: 0, hash: tx.hash });
+      }
+    }
+
+    let landed = false;
+    try {
+      landed = await waitForTx(tx.hash, input.admin, {
+        attempts: SETTLE_ATTEMPTS,
+        onAttempt: (attempt) =>
+          input.onActivity(`${label}: waiting for a block (${attempt + 1})`),
+      });
+    } catch (error) {
+      return failed(address, describeError(error), { index: 0, hash: tx.hash });
+    }
+    if (!landed) {
+      return failed(
+        address,
+        `${label} is sent but not in a block yet. Nothing is rebuilt; check again.`,
+        { index: 0, hash: tx.hash },
+      );
+    }
   }
-  if (!settled) {
-    return {
-      address,
-      failedAt: null,
-      pending: { index: LAST_INDEX, hash: lastHash },
-      message:
-        "All four transactions are sent. The last one is not in a block yet. Check again; nothing is rebuilt.",
-    };
-  }
+
+  input.onStep(LAST_INDEX, "done");
   return { address, failedAt: null, message: null, pending: null };
 }

@@ -175,13 +175,15 @@ the threshold is waived when the vault closes, and the sweep address is always
 on the recipient allowlist. A self-hosted instance sets no fee address and
 charges nothing.
 
-**Authority arrives in stages.** A vault is deployed in four transactions, in
-order: launch the settings script, mint the vault NFT, install the three
-spenders, then fund it. Each stage grants what the next one needs and is signed
-on its own, so money never sits in a vault whose policy is not installed yet,
-and every step is a separate transaction you can read on an explorer. Staged
-beats atomic here: one transaction that mints, configures and funds would be one
-thing to get wrong, and nothing to audit in between.
+**Authority arrives in two transactions.** The settings script launches first.
+The vault NFT then arrives in one transaction that already carries its three
+spenders and your deposit, so the vault is ready the moment it lands and its
+whole authority is one transaction to read on an explorer.
+
+Two is the floor, not a choice. The node caps a transaction at 16 384 bytes and
+the five Plutus scripts alone are 15 476 of them. An early build asked for four
+signatures; this one asks for two. A wallet that has no spare ADA UTxO for the
+collateral needs one split first, and the wizard builds it on request.
 
 ## Commercial model
 
@@ -488,13 +490,14 @@ What the screens do:
   open-by-address form for any vault address. The header shows the network, the
   provider and the asset.
 - **New vault**: the policy form, the agent key (24 words, shown once), then the
-  staged deployment: settings script, vault NFT, the three spenders, the deposit.
-  Each stage is built by the API, signed in the wallet and confirmed before the
-  next, so the vault's authority is granted in order and each stage is its own
-  transaction. The wizard retries `previous_step_unconfirmed` on its own.
-  `GLASSWING_FAST_CREATE=1` broadcasts all four back to back for a faster run;
-  it is off by default because a stage built on an unconfirmed predecessor can be
-  refused for collateral on a fragmented wallet.
+  create. One request builds both transactions from one chain read: the settings
+  script, then the vault NFT with the three spenders installed and the deposit in
+  the same UTxO. The API picks the collateral UTxO and excludes it from coin
+  selection, so a fragmented wallet is not refused for collateral. The wallet
+  signs each transaction in turn and the vault is ready when the last lands. A
+  wallet with no spare ADA UTxO is offered a split first, which is the only case
+  that needs a third signature. The four single step routes remain for the devnet
+  harness.
 - **Vault**: balance and spend window read from chain, the caps and allowlist,
   and the activity table. Spending and closing are gated by the vault's
   `capabilities`, and the close button only enables for the admin wallet.
@@ -619,6 +622,7 @@ browser signs them, the server broadcasts them. The endpoints are:
 
 - `GET /api/health`
 - `POST /api/vaults/draft`
+- `POST /api/vaults/create`
 - `POST /api/vaults/create/{settings,wallet,permissions,fund}`
 - `POST /api/tx/submit` and `POST /api/tx/status`
 - `GET /api/vaults?admin=<address>` and `GET /api/vaults/:address`
@@ -670,15 +674,20 @@ What this model does not cover:
 
 ### What has been verified
 
-- `npm run bridge:devnet`: the four creation transactions are built unsigned,
+- `npm run e2e:create`: the two create transactions are built unsigned, signed
+  by a wallet that is not the server, and confirmed; the vault then reads back
+  with its three spenders, its deposit and the agent's 5 ADA. Each transaction is
+  under the 16 384 byte node limit (3 147 and 13 925 in the devnet run).
+- `npm run bridge:devnet`: the four single step builders are built unsigned,
   signed by a wallet that is not the server, and confirmed; a separate agent key
   pays 1.5 USDM and the 25 bps fee; a 4.0 USDM payment and an unlisted payee are
   both refused while the transaction is built; the agent key cannot close; close
   burns the NFT and the vault is gone.
-- `npm run e2e:api`: the same flow over HTTP, including a real x402 purchase
-  through a merchant, the fee charged and swept in the payment transaction,
-  activity read from chain with the swept fee kept out of the merchant amount,
-  and revoke returning a frozen vault with zero balance.
+- `npm run e2e:api`: the same flow over HTTP through the dashboard's own
+  `POST /api/vaults/create`, two signatures and no other create call, then a real
+  x402 purchase through a merchant, the fee charged and swept in the payment
+  transaction, activity read from chain with the swept fee kept out of the
+  merchant amount, and revoke returning a frozen vault with zero balance.
 - `npm run e2e:x402` exercises the raw 402, sign, submit, serve loop without the
   API in front of it.
 - `npm run deploy:preprod`: the settings NFT, the vault NFT, the three spender

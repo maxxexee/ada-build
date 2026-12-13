@@ -80,10 +80,11 @@ export function SignStep({
 
   return (
     <section className="card">
-      <h2 className="card-title">Sign four transactions</h2>
+      <h2 className="card-title">Sign one or two transactions</h2>
       <p className="muted">
-        Each step is built by the API and signed in your wallet. The vault is
-        ready once the last transaction is in a block.
+        The API builds every transaction the vault needs. The settings script
+        comes first; the vault NFT, its three spenders and your deposit follow
+        in one transaction. The vault is ready when the last one is in a block.
       </p>
 
       <StepList progress={progress} />
@@ -119,13 +120,13 @@ export function SignStep({
 
       {needsSeeds ? (
         <>
-          <Notice kind="info" title="Two clean ADA UTxOs are missing">
-            {failure} The wizard can make both in one extra signature, paid
-            from this wallet.
+          <Notice kind="info" title="Clean ADA UTxOs are missing">
+            {failure} The wizard can make the three it needs in one extra
+            signature, paid from this wallet.
           </Notice>
           <div className="card-actions">
             <button type="button" className="btn primary" onClick={onPrepareSeeds} disabled={busy}>
-              {busy ? "working" : seedSent ? "Check the split again" : "Make the two UTxOs"}
+              {busy ? "working" : seedSent ? "Check the split again" : "Make the three UTxOs"}
             </button>
             <button type="button" className="btn" onClick={onRestart} disabled={busy}>
               Start a new draft

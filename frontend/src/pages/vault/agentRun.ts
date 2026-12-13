@@ -80,11 +80,18 @@ export async function settle({ view, url, quote, agent }: SettleInput): Promise<
   }
 
   const signed = agent.signTx(built.tx.cbor);
+  // The merchant issues the nonce with the 402 and matches it on settle. The
+  // API's nonce is the vault UTxO, which names the spend but is not this one.
+  const challenged = (quote.accepted.extra as { challengeNonce?: unknown } | null)
+    ?.challengeNonce;
   const payload = {
     x402Version: 2,
     resource: quote.required.resource,
     accepted: quote.accepted,
-    payload: { transaction: hexToBase64(signed), nonce: built.nonce },
+    payload: {
+      transaction: hexToBase64(signed),
+      nonce: typeof challenged === "string" ? challenged : built.nonce,
+    },
   };
   const response = await fetch(url, {
     headers: { "PAYMENT-SIGNATURE": encodeBase64Json(payload) },

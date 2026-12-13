@@ -14,7 +14,8 @@ import { HttpError } from "./http.js";
 const DRAFT_VERSION = 1;
 const DECIMALS = 1_000_000n;
 const MIN_SEED_LOVELACE = 5_000_000n;
-const MIN_ADMIN_LOVELACE = 45_000_000n;
+/** Deposit, agent fee, fees and the three 5 ADA outputs the split makes. */
+const MIN_ADMIN_LOVELACE = 60_000_000n;
 const MIN_WINDOW_HOURS = 1;
 const MAX_WINDOW_HOURS = 720;
 const MAX_ALLOWLIST = 20;
@@ -167,7 +168,7 @@ export function pickSeeds(utxos: UtxoLike[]): { settings: OutRef; wallet: OutRef
     throw new HttpError(
       400,
       "invalid_request",
-      "admin wallet needs at least 45 ADA for the four transactions and the deposit",
+      "admin wallet needs at least 60 ADA for the deposit, the agent fee and the create",
     );
   }
   const pure = utxos

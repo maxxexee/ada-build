@@ -1,19 +1,27 @@
 import {
   TxBuilder,
+  collateral,
+  mint,
   output,
+  spend,
   toMeshUtxo,
   type Asset,
   type BuiltTx,
   type NetworkInput,
   type PartEntry,
   type UTxO,
+  type Utxo,
 } from "@meshsdk/core";
 import {
+  authorizationParts,
   launchParts,
+  registerWithdrawalScript,
   slotStart,
   walletCloseParts,
+  walletDatumToData,
   walletDepositParts,
   walletMintParts,
+  walletMintRedeemer,
   walletSpendParts,
   walletUpdatePermissionsParts,
 } from "@contracts-library/meshjs";
@@ -68,6 +76,10 @@ const MIN_SEED_ADA = 5_000_000n;
 const TOP_UP_LOVELACE = 2_000_000n;
 /** Lovelace a swept fee output carries to satisfy min UTxO. */
 const FEE_OUTPUT_ADA = 1_500_000n;
+/** The wallet mint's continuation output, which its redeemer points at. */
+const WALLET_OUTPUT = "wallet";
+/** Node cap on one transaction, in bytes; five script witnesses do not fit. */
+const MAX_TX_BYTES = 16_384;
 
 export function scriptsFor(draft: VaultDraft): VaultScripts {
   return deriveVault({
@@ -88,9 +100,24 @@ async function build(
   parts: PartEntry[],
   payer: string,
   after?: BuiltTx,
+  extra?: { collateral?: UTxO },
 ): Promise<UnsignedTx> {
   const builder = new TxBuilder({ network: chain.network, provider: chain.provider });
-  const built = await builder.build(parts, after ? { payer, after } : { payer });
+  const given = extra?.collateral;
+  const built = await builder.build(parts, {
+    payer,
+    ...(after ? { after } : {}),
+    // A chosen collateral is used as given: the builder never swaps in a dust
+    // UTxO, which is what a fragmented wallet was refused for before.
+    ...(given
+      ? {
+          topUpCollateral: false,
+          canSelect: (utxo: Utxo) =>
+            utxo.txHash !== given.input.txHash ||
+            utxo.outputIndex !== given.input.outputIndex,
+        }
+      : {}),
+  });
   return { cbor: built.tx, txHash: built.txHash, built };
 }
 
@@ -104,11 +131,13 @@ export function outputOfBuild(built: BuiltTx, address: string): UTxO | null {
 }
 
 /**
- * Two outputs that hold only ADA, for the settings and wallet seeds.
+ * Three outputs that hold only ADA: one seed per script, plus the collateral
+ * the create transaction puts up.
  *
- * A create needs one pure ADA UTxO per seed. A wallet whose ADA sits in one
- * UTxO, or in UTxOs that carry the payment asset, has none, so the wizard
- * offers this split instead of asking the user to do it in their wallet.
+ * A wallet whose ADA sits in one UTxO, or in UTxOs that carry the payment
+ * asset, cannot fund a create in one transaction: the seeds are inputs and a
+ * collateral input must be a different UTxO. The wizard offers this split
+ * instead of asking the user to do it in their wallet.
  */
 export async function buildSeedSplit(
   chain: Chain,
@@ -117,6 +146,7 @@ export async function buildSeedSplit(
   return build(
     chain,
     [
+      output({ address, value: { lovelace: MIN_SEED_ADA } }),
       output({ address, value: { lovelace: MIN_SEED_ADA } }),
       output({ address, value: { lovelace: MIN_SEED_ADA } }),
     ],
@@ -128,6 +158,7 @@ export async function buildSettings(
   chain: Chain,
   draft: VaultDraft,
   seed: UTxO,
+  extra?: { collateral?: UTxO },
 ) {
   const scripts = scriptsFor(draft);
   return build(
@@ -140,6 +171,8 @@ export async function buildSettings(
       networkId: NETWORK_ID,
     }),
     draft.adminAddress,
+    undefined,
+    extra,
   );
 }
 
@@ -164,6 +197,65 @@ export async function buildWalletMint(
     draft.adminAddress,
     after,
   );
+}
+
+/**
+ * The whole create as two signed transactions. The first launches the settings
+ * script. The second mints the vault NFT with its three spenders already in the
+ * datum, registers those spenders, and puts the deposit in the NFT's own UTxO,
+ * so the vault is ready the moment it lands.
+ *
+ * It cannot be one: the node caps a transaction at 16 384 bytes and the five
+ * Plutus scripts alone are 15 476 of them.
+ */
+export async function buildCreatePlan(
+  chain: Chain,
+  draft: VaultDraft,
+  seeds: { settings: UTxO; wallet: UTxO },
+  collateralUtxo: UTxO,
+): Promise<{ txs: UnsignedTx[]; address: string }> {
+  const scripts = scriptsFor(draft);
+  // The first transaction puts up the reserved collateral itself, so the
+  // builder never reaches for a seed or the second transaction's funds.
+  const settings = await buildSettings(chain, draft, seeds.settings, {
+    collateral: collateralUtxo,
+  });
+
+  const parts: PartEntry[] = [
+    authorizationParts({ kind: "key", hash: draft.adminKeyHash }, undefined),
+    registerWithdrawalScript(scripts.policy),
+    registerWithdrawalScript(scripts.allowlist),
+    registerWithdrawalScript(scripts.feeCap),
+    mint.plutus({
+      script: scripts.wallet,
+      redeemer: { data: (tx) => walletMintRedeemer(tx.output(WALLET_OUTPUT)) },
+      assets: { [WALLET_TOKEN_NAME]: 1n },
+    }),
+    spend.pubKey({ utxo: seeds.wallet }),
+    output({
+      label: WALLET_OUTPUT,
+      address: scripts.address,
+      value: {
+        lovelace: DEPOSIT_ADA,
+        [scripts.nftUnit]: 1n,
+        [assetUnitOf(draft)]: draft.depositUsdm,
+      },
+      datum: { type: "inline", data: walletDatumToData(spenderDatum(scripts)) },
+    }),
+    output({ address: draft.agentAddress, value: { lovelace: AGENT_FEE_ADA } }),
+    collateral({ utxo: collateralUtxo }),
+  ];
+
+  // Built on the first: its inputs are already spent and its outputs, the
+  // collateral return included, are what the second puts up as collateral.
+  const vault = await build(chain, parts, draft.adminAddress, settings.built);
+
+  for (const tx of [settings, vault]) {
+    if (tx.cbor.length / 2 > MAX_TX_BYTES) {
+      throw new Error("a create transaction is larger than the node allows");
+    }
+  }
+  return { txs: [settings, vault], address: scripts.address };
 }
 
 export async function buildPermissions(

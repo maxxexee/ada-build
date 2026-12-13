@@ -1,7 +1,7 @@
 const STEPS = [
   { key: "policy", label: "Policy and allowlist" },
   { key: "agent", label: "Agent key" },
-  { key: "sign", label: "Four signatures" },
+  { key: "sign", label: "Create the vault" },
 ] as const;
 
 export type WizardStage = (typeof STEPS)[number]["key"];

@@ -28,7 +28,11 @@ const API = `http://127.0.0.1:${API_PORT}`;
 
 type Reply<T> = { status: number; body: T };
 type DraftBody = { draft: string };
-type StepBody = DraftBody & { tx: { cbor: string }; address?: string };
+type PlanBody = DraftBody & {
+  txs: { cbor: string; hash: string }[];
+  address: string;
+  completed?: boolean;
+};
 type ViewBody = {
   status: string;
   policy: { perPaymentUsdm: string } | null;
@@ -81,7 +85,6 @@ async function createVault(
   ctx: Awaited<ReturnType<typeof createChainContext>>,
   agentAddress: string,
   merchantAddress: string,
-  options: { fast?: boolean } = {},
 ): Promise<string> {
   const draftReply = await call<DraftBody>("/api/vaults/draft", {
     adminAddress: ctx.address,
@@ -95,40 +98,21 @@ async function createVault(
     depositUsdm: "20.000000",
   });
   assert.equal(draftReply.status, 200, JSON.stringify(draftReply.body));
-  let draft = draftReply.body.draft;
-  let vault = "";
+  const draft = draftReply.body.draft;
 
-  // Mirrors the server's kill switch: the pipelined path only runs when it is on.
-  const fast = options.fast === true && process.env.GLASSWING_FAST_CREATE === "1";
-  let lastTx = "";
-  for (const purpose of ["settings", "wallet", "permissions", "fund"]) {
-    const step = await call<StepBody>(`/api/vaults/create/${purpose}`, { draft });
-    assert.equal(step.status, 200, `${purpose}: ${JSON.stringify(step.body)}`);
-    draft = step.body.draft;
-    lastTx = await signSubmit(ctx.provider, ctx.wallet, step.body.tx.cbor, ctx.address, !fast);
-    console.log(`[${purpose}] signed by the admin wallet`);
-    if (purpose === "wallet") vault = step.body.address ?? "";
+  // The wizard's one request: the API answers with every transaction the
+  // vault needs, and the wallet signs each in turn.
+  const plan = await call<PlanBody>("/api/vaults/create", { draft });
+  assert.equal(plan.status, 200, JSON.stringify(plan.body));
+  assert.equal(plan.body.txs.length, 2, "a create is two signed transactions");
+
+  for (const [index, tx] of plan.body.txs.entries()) {
+    await signSubmit(ctx.provider, ctx.wallet, tx.cbor, ctx.address);
+    console.log(`[create] signature ${index + 1} of ${plan.body.txs.length}`);
   }
-  assert.ok(vault, "the wallet step returned no vault address");
-  if (fast) {
-    // The four transactions were broadcast without waiting; the last one is
-    // only buildable if the three before it are the ones it spends. The status
-    // call is one read, so poll it like the browser does.
-    let confirmed = false;
-    for (let attempt = 0; attempt < 30 && !confirmed; attempt += 1) {
-      const status = await call<{ confirmed: boolean }>("/api/tx/status", {
-        txHash: lastTx,
-        address: ctx.address,
-      });
-      assert.equal(status.status, 200, JSON.stringify(status.body));
-      confirmed = status.body.confirmed;
-      if (!confirmed) await new Promise((resolve) => setTimeout(resolve, 2_000));
-    }
-    assert.equal(confirmed, true, "the last create transaction did not land");
-    console.log("[fast] four transactions broadcast back to back");
-  }
-  console.log(`[vault] ${vault}`);
-  return vault;
+  assert.ok(plan.body.address, "the create returned no vault address");
+  console.log(`[vault] ${plan.body.address}`);
+  return plan.body.address;
 }
 
 async function buyOnce(
@@ -152,13 +136,20 @@ async function buyOnce(
   assert.equal(spend.body.fee.chargedUsdm, "0.003750");
   assert.equal(spend.body.fee.sweptUsdm, "0.003750", "the accrued fee did not sweep");
   const signed = await agent.signTx(spend.body.tx.cbor, true);
+  // The merchant issued this nonce with the 402 and matches it on settle; the
+  // API's nonce names the vault UTxO and is not the challenge's.
+  const challengeNonce = requirement.extra;
+  assert.ok(
+    typeof (challengeNonce as { challengeNonce?: unknown }).challengeNonce === "string",
+    "the 402 challenge carries no nonce",
+  );
   const payload: PaymentPayload = {
     x402Version: 2,
     resource: required.resource,
     accepted: requirement,
     payload: {
       transaction: Buffer.from(signed, "hex").toString("base64"),
-      nonce: spend.body.nonce,
+      nonce: (challengeNonce as { challengeNonce: string }).challengeNonce,
     },
   };
   const paid = await fetch(`${merchant.url}/premium/report`, {
@@ -270,9 +261,7 @@ async function main(): Promise<void> {
   const server = createApp(env, chain).listen(API_PORT);
 
   try {
-    // The four steps are built on each other and broadcast back to back; the
-    // wizard only waits once, for the last transaction.
-    const address = await createVault(ctx, agentAddress, merchantAddress, { fast: true });
+    const address = await createVault(ctx, agentAddress, merchantAddress);
     const view = await call<ViewBody>(`/api/vaults/${address}`);
     assert.equal(view.status, 200);
     assert.equal(view.body.status, "active");

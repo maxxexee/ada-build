@@ -37,13 +37,27 @@ merchant allowlist only; the agent entry is an implementation detail.
 
 ## Create flow
 
-Four transactions, signed in sequence by the admin wallet. Each endpoint returns
-unsigned CBOR; the client signs it and posts the signed CBOR to
-`/api/tx/submit`. Expect 10 to 60 seconds per step on preprod.
+Two transactions, signed in sequence by the admin wallet. The client asks once;
+the answer carries every transaction the vault needs. Each is unsigned CBOR; the
+client signs it and posts it to `/api/tx/submit`. Expect 10 to 60 seconds per
+transaction on preprod.
 
 ```
-POST /api/vaults/draft               pick seeds, validate config, return draft
-POST /api/vaults/seeds               split two pure ADA UTxOs for the seeds
+POST /api/vaults/draft      pick seeds, validate config, return draft
+POST /api/vaults/seeds      split three pure ADA UTxOs: two seeds and the collateral
+POST /api/vaults/create     build both create transactions, return the vault address
+```
+
+`POST /api/vaults/create` answers
+`{ draft, txs: [{ cbor, hash }], address }` with two entries: the settings
+script, then the vault NFT with its three spenders already installed and the
+deposit in the same UTxO. It returns `txs: []` when the vault is already on
+chain, so a retry after a lost response is safe.
+
+The single step routes below still exist for the devnet harness and as a
+fallback. They are not what the dashboard calls.
+
+```
 POST /api/vaults/create/settings     launch the settings script
 POST /api/vaults/create/wallet       mint the vault NFT, return its address
 POST /api/vaults/create/permissions  install the three spenders, publish reference scripts
@@ -69,17 +83,19 @@ POST /api/vaults/create/fund         deposit ADA and USDM, send the agent its fe
 Returns `{ "draft": "<base64url>" }`. The draft holds no secrets; round-trip it
 opaque on every later create call.
 
-A vault uses two seeds, and each seed is a UTxO that holds only ADA. A wallet
-that does not have two of at least 5 ADA gets `400 insufficient_seeds` with the
-count it does have. The client then calls `/api/vaults/seeds` with
-`{ "adminAddress": "addr_test1…" }`, signs the returned transaction, and posts
-it to `/api/tx/submit` before it asks for a draft again.
+A vault uses two seeds, and each seed is a UTxO that holds only ADA. The create
+also puts up a third ADA-only UTxO as collateral, because a seed is spent and a
+spent input cannot be collateral. A wallet that does not have three of at least
+5 ADA gets `400 insufficient_seeds` with the count it does have. The client then
+calls `/api/vaults/seeds` with `{ "adminAddress": "addr_test1…" }`, signs the
+returned transaction, and posts it to `/api/tx/submit` before it asks for a
+draft again.
 
 Validation, all `400 invalid_request`:
 
 - `adminAddress` and `agentAddress` must be distinct testnet payment addresses.
-- The admin wallet needs at least 45 ADA in total, and two pure ADA UTxOs of at
-  least 5 ADA for the seeds.
+- The admin wallet needs at least 60 ADA in total, and three pure ADA UTxOs of
+  at least 5 ADA: two seeds and the collateral.
 - `perPaymentUsdm` must be greater than zero and no larger than `dailyUsdm`.
 - `windowHours` must be an integer from 1 to 720.
 - `allowlist` must contain 1 to 20 distinct addresses.
