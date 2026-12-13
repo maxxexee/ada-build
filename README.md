@@ -692,6 +692,12 @@ and a new wallet starts with a clean list. The index only holds policy
 parameters, which cannot be read back from a vault address. Balances, spend
 state and activity always come from the chain.
 
+An app needs one integration, not its own policy engine. Point it at a vault
+address and a merchant URL: the API reads the 402 price, checks the vault
+policy, and returns a transaction for the agent key to sign. The business wires
+Glasswing once, and the caps and the allowlist handle every request after that.
+Each vault belongs to one key, so one business can never reach another's funds.
+
 ### Threat model
 
 The vault holds funds, so the useful question is what each party can do to
