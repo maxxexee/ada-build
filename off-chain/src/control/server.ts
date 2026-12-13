@@ -38,7 +38,12 @@ function staticDir(relative: string): string | null {
 /** Static files are optional: the API must start before the site is built. */
 function mountStatic(app: Express): void {
   const site = staticDir("site");
-  if (site) app.use(express.static(site, { index: "index.html" }));
+  if (site) {
+    // The address reads /signin, not /signin.html. The file and its old
+    // address still work for links already in the wild.
+    app.get(["/signin", "/signin/"], (_req, res) => res.sendFile(join(site, "signin.html")));
+    app.use(express.static(site, { index: "index.html" }));
+  }
 
   const dashboard = staticDir("frontend/dist");
   if (dashboard) app.use("/app", express.static(dashboard, { index: "index.html" }));

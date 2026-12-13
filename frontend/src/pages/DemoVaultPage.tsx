@@ -152,7 +152,7 @@ export function DemoVaultPage() {
     <div className="page">
       <header className="page-head">
         <div>
-          <a className="back" href="/signin.html">
+          <a className="back" href="/signin">
             ← Sign in
           </a>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
@@ -179,7 +179,7 @@ export function DemoVaultPage() {
           >
             {pay.state === "busy" ? "Paying..." : "Pay 1.5 USDM"}
           </button>
-          <a className="btn sm" href="/signin.html">
+          <a className="btn sm" href="/signin">
             Create your own
           </a>
         </div>
