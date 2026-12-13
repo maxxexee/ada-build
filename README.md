@@ -3,10 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://glasswing-live.brimble.app/app/"><b>Live app</b></a> ·
-  <a href="https://glasswing-live.brimble.app/app/#/demo">Judge vault</a> ·
+  <a href="https://glasswing.run/app/"><b>Live app</b></a> ·
+  <a href="https://glasswing.run/app/#/demo">Judge vault</a> ·
+  <a href="https://youtu.be/dPDeMiguibU">Demo video</a> ·
   <a href="https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja">Explorer</a> ·
-  <a href="https://glasswing-live.brimble.app/api/health">API health</a> ·
+  <a href="https://glasswing.run/api/health">API health</a> ·
   <a href="#judge-quick-start">Start here</a>
 </p>
 
@@ -17,14 +18,14 @@ Cardano preprod with test funds.
 
 | Open | What it is | What you should see |
 | --- | --- | --- |
-| **[Live app](https://glasswing-live.brimble.app/app/)** | The hosted dashboard on preprod | The dashboard, with the judge vault one click away |
+| **[Live app](https://glasswing.run/app/)** | The hosted dashboard on preprod | The dashboard, with the judge vault one click away |
 | **[Judge vault](https://glasswing.run/app/#/demo)** | The funded vault, with a chat and a live payment button | 14.0 tUSDM, 25.5 ADA, settled payments, the caps |
 | **[Explorer](https://preprod.cardanoscan.io/address/addr_test1wpsufp9njz5666unfgsez6k0h28aadatpsk3kut7z9epzjc2f80ja)** | The same address on Cardanoscan | The vault NFT and the tUSDM holding |
-| **[API health](https://glasswing-live.brimble.app/api/health)** | The live control API | `ok: true`, `preprod`, the USDM unit, the fee |
+| **[API health](https://glasswing.run/api/health)** | The live control API | `ok: true`, `preprod`, the USDM unit, the fee |
 
 | Marketing site | Judge vault |
 | --- | --- |
-| [<img src="docs/screenshots/landing.png" width="100%" alt="Glasswing marketing site">](https://glasswing.brimble.app/) | [<img src="docs/screenshots/app.png" width="100%" alt="Judge vault dashboard">](https://glasswing-live.brimble.app/app/#/demo) |
+| [<img src="docs/screenshots/landing.png" width="100%" alt="Glasswing marketing site">](https://glasswing.brimble.app/) | [<img src="docs/screenshots/app.png" width="100%" alt="Judge vault dashboard">](https://glasswing.run/app/#/demo) |
 
 ### The 60 second proof
 
@@ -125,6 +126,31 @@ It is built for [x402](https://x402.org), the HTTP 402 payment flow, on Cardano.
 The agent hits a paid endpoint, gets a 402 with a price, pays from the vault, and
 the merchant serves the resource once the payment is in a block: seconds on a
 devnet, a block or two on preprod.
+
+### The market in the bot
+
+Glasswing is also a market that lives inside the bot. A merchant publishes an
+x402 endpoint on Cardano. The owner does not sign up, read a specification, or
+copy a pay-to address, a price or an asset id. The owner sends the merchant to
+the bot once, and the bot handles the setup: the 402 challenge, the price, the
+allowlist entry, the payment, and the delivery of what was bought.
+
+> **You:** Hey Glasswing, get me the latest Cardano report from Delphi Digital.
+>
+> **Glasswing:** Delphi Digital charges 0.75 USDM for that report. The vault
+> allows it. Paid, transaction `ab12...`. Here is the report: ...
+
+The bot is the layer between x402 and the merchant. The merchant keeps its
+endpoint and its price. The owner keeps the caps and the allowlist. Nobody
+installs an SDK, and nobody holds a second balance.
+
+The delivery follows the person, not the payment: the chat first, then email,
+then the channels each owner turns on. Enforcement does not change with the
+channel, because it happens on the payment, not on the handover.
+
+The exchange above is an example. The direction is a bot that carries many
+merchants. What runs today is one mounted merchant with one report, reached from
+the chat. See [Where this goes next](#where-this-goes-next).
 
 ## What you get
 
@@ -322,6 +348,28 @@ protocol change.
   dashboard, and the approval is a signature. Useful for payments above a comfort
   line.
 
+### Social and chat surfaces
+
+A market inside a bot is only useful where people already talk. x402 has no
+social layer on Cardano yet, so each item here is new work.
+
+- **x402 inside a chat platform.** A Telegram, Discord or X account that answers
+  a request with a price and a payment, and posts the result in the same thread.
+  The merchant keeps its endpoint and the bot carries the 402 and the payment.
+- **A merchant record the bot can read.** Today a merchant is a URL that a person
+  types. A record would carry the name, the endpoint, the asset, the price and a
+  proof that the merchant controls its pay-to address, so the bot can turn
+  "Delphi Digital" into a real endpoint and an allowlisted payee.
+- **Forward a merchant to the bot.** The owner sends a link, a price list or a
+  post from a seller, and the bot turns it into an allowlist entry and a route.
+- **A public receipt.** A paid result that the buyer can post, so the buyer can
+  show that the report was bought and the seller can show that it was delivered.
+- **Sold inside a feed.** Market data, a research note or an alert, bought and
+  paid in the place it is read. Small amounts make the per payment cap and a
+  payment channel the right pair.
+- **One tap on a phone.** A link that opens the bot with the merchant and the
+  request already filled in.
+
 ### Operations and trust
 
 - **A fee relay, so the agent needs no ADA.** Today the fund step sends the agent
@@ -477,7 +525,7 @@ container. `GLASSWING_DATA_DIR` moves the vault index to a mounted volume, so it
 survives a restart. `Dockerfile` and `fly.toml` build this into one image; they
 need a Fly login and are not deployed yet.
 
-The full app runs at <https://glasswing-live.brimble.app> with the preprod API.
+The full app runs at <https://glasswing.run> with the preprod API.
 Open `/app/#/demo` for the funded judge vault. The page reads the balance, the
 caps and the activity for the vault address, and its button submits a real
 preprod payment from the vault to an allowlisted address. The server signs it with a demo key set in
