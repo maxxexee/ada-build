@@ -1,4 +1,4 @@
-import { useReducer } from "react";
+import { useReducer, useRef } from "react";
 
 import { loadAgent } from "../../agent/key.js";
 import { api, ApiError } from "../../api/client.js";
@@ -7,7 +7,7 @@ import { describeError } from "../../lib/errors.js";
 import { submissionOf, waitForTx } from "../../lib/tx.js";
 import { navigate } from "../../router.js";
 import { runCreateSteps } from "./runSteps.js";
-import { CREATE_STEPS, type PendingStep } from "./steps.js";
+import { CREATE_STEPS, SETTLE_ATTEMPTS, type PendingStep } from "./steps.js";
 import { INITIAL_WIZARD, wizardReducer } from "./wizardReducer.js";
 
 const LAST_INDEX = CREATE_STEPS.length - 1;
@@ -17,6 +17,12 @@ export function useCreateWizard(
   sign: (cbor: string) => Promise<string>,
 ) {
   const [state, dispatch] = useReducer(wizardReducer, INITIAL_WIZARD);
+  // The runner reports through dispatches, so the latest draft and vault
+  // address are kept here for a resume that starts from a timeout, not a click.
+  const latest = useRef<{ draft: string; address: string | null }>({
+    draft: "",
+    address: null,
+  });
 
   function draftInput(agentAddress: string): DraftInput | null {
     if (!admin) return null;
@@ -79,9 +85,11 @@ export function useCreateWizard(
       const signed = await sign(split.tx.cbor);
       const submission = submissionOf(split.tx.cbor, signed);
       await api.submit(submission.cbor, admin, false, submission.witnesses);
-      await waitForTx(split.tx.hash, admin, (attempt) =>
-        dispatch({ type: "activity", text: `Waiting for the split to land (${attempt + 1})` }),
-      );
+      await waitForTx(split.tx.hash, admin, {
+        attempts: 20,
+        onAttempt: (attempt) =>
+          dispatch({ type: "activity", text: `Waiting for the split to land (${attempt + 1})` }),
+      });
     } catch (error) {
       dispatch({
         type: "failure",
@@ -97,6 +105,7 @@ export function useCreateWizard(
 
   async function run(draft: string, from: number, address: string | null) {
     if (!admin) return;
+    latest.current = { draft, address };
     dispatch({ type: "stage", stage: "sign" });
     const result = await runCreateSteps({
       draft,
@@ -106,8 +115,14 @@ export function useCreateWizard(
       sign,
       onStep: (index, status) => dispatch({ type: "step", index, status }),
       onActivity: (text) => dispatch({ type: "activity", text }),
-      onDraft: (next) => dispatch({ type: "draft", draft: next }),
-      onAddress: (next) => dispatch({ type: "vault", address: next }),
+      onDraft: (next) => {
+        latest.current.draft = next;
+        dispatch({ type: "draft", draft: next });
+      },
+      onAddress: (next) => {
+        latest.current.address = next;
+        dispatch({ type: "vault", address: next });
+      },
     });
     if (result.message) {
       dispatch({
@@ -116,9 +131,22 @@ export function useCreateWizard(
         message: result.message,
         pending: result.pending,
       });
+      // A sent transaction is not a failure the user should have to chase.
+      if (result.pending) {
+        void settlePending(result.pending, latest.current.draft, latest.current.address);
+      }
       return;
     }
     finish(result.address);
+  }
+
+  /** Builds the step again, for a transaction the chain let die. */
+  function rebuild() {
+    const { draft, failedAt, pending, vaultAddress } = state;
+    if (!admin || !draft) return;
+    dispatch({ type: "time", at: Date.now() });
+    dispatch({ type: "resume" });
+    void run(draft, pending?.index ?? failedAt ?? 0, vaultAddress);
   }
 
   function retry() {
@@ -142,9 +170,11 @@ export function useCreateWizard(
     dispatch({ type: "activity", text: `Step ${pending.index + 1} of 4: checking the sent transaction` });
     let landed = false;
     try {
-      landed = await waitForTx(pending.hash, admin ?? "", (attempt) =>
-        dispatch({ type: "activity", text: `Checking the sent transaction (${attempt + 1})` }),
-      );
+      landed = await waitForTx(pending.hash, admin ?? "", {
+        attempts: SETTLE_ATTEMPTS,
+        onAttempt: (attempt) =>
+          dispatch({ type: "activity", text: `Checking the sent transaction (${attempt + 1})` }),
+      });
     } catch (error) {
       dispatch({
         type: "failure",
@@ -179,6 +209,7 @@ export function useCreateWizard(
     start: () => void start(),
     prepareSeeds: () => void prepareSeeds(),
     retry,
+    rebuild,
     restart: () => dispatch({ type: "reset" }),
   };
 }

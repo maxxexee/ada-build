@@ -36,3 +36,5 @@ export const CREATE_STEPS: CreateStep[] = [
 
 export const CONFIRM_DELAY_MS = 5_000;
 export const CONFIRM_ATTEMPTS = 12;
+/** Three minutes of polling at four seconds, enough for a slow preprod block. */
+export const SETTLE_ATTEMPTS = 45;

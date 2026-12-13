@@ -87,6 +87,7 @@ export function CreatePage({ health }: { health: Health | null }) {
           vaultAddress={wizard.vaultAddress}
           onRetry={wizard.retry}
           onRestart={wizard.restart}
+          onRebuild={wizard.rebuild}
           onPrepareSeeds={wizard.prepareSeeds}
         />
       ) : null}

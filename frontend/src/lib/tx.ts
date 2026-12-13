@@ -10,8 +10,13 @@ import { api } from "../api/client.js";
 const MAJOR_TYPE_SHIFT = 5;
 const WITNESS_SET_MAJOR_TYPE = 5;
 
-const POLL_ATTEMPTS = 10;
+const DEFAULT_ATTEMPTS = 10;
 const POLL_DELAY_MS = 4_000;
+
+export type TxWait = {
+  attempts?: number;
+  onAttempt?: (attempt: number) => void;
+};
 
 export type Submission = { cbor: string; witnesses?: string[] };
 
@@ -22,10 +27,11 @@ export type Submission = { cbor: string; witnesses?: string[] };
 export async function waitForTx(
   txHash: string,
   address: string,
-  onAttempt?: (attempt: number) => void,
+  wait: TxWait = {},
 ): Promise<boolean> {
-  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
-    onAttempt?.(attempt);
+  const attempts = wait.attempts ?? DEFAULT_ATTEMPTS;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    wait.onAttempt?.(attempt);
     const status = await api.txStatus(txHash, address);
     if (status.confirmed) return true;
     await new Promise((resolve) => window.setTimeout(resolve, POLL_DELAY_MS));

@@ -6,6 +6,7 @@ import {
   CONFIRM_ATTEMPTS,
   CONFIRM_DELAY_MS,
   CREATE_STEPS,
+  SETTLE_ATTEMPTS,
   type PendingStep,
   type StepStatus,
 } from "./steps.js";
@@ -121,7 +122,7 @@ async function runStep(
       return { kind: "failed", message: describeError(error), pending: null };
     }
     input.onActivity(`${label}: checking whether the transaction landed`);
-    if (await waitForTx(tx.hash, input.admin).catch(() => false)) {
+    if (await waitForTx(tx.hash, input.admin, { attempts: 15 }).catch(() => false)) {
       return { kind: "landed", draft: built.draft, address: nextAddress, hash: tx.hash };
     }
     return {
@@ -162,8 +163,13 @@ export async function runCreateSteps(input: RunInput): Promise<RunResult> {
   if (lastHash === "") {
     return { address, failedAt: null, message: null, pending: null };
   }
-  input.onActivity("All four transactions are sent. Waiting for the last block");
-  if (!(await waitForTx(lastHash, input.admin).catch(() => false))) {
+  if (
+    !(await waitForTx(lastHash, input.admin, {
+      attempts: SETTLE_ATTEMPTS,
+      onAttempt: (attempt) =>
+        input.onActivity(`All four are sent. Waiting for the last block (${attempt + 1})`),
+    }).catch(() => false))
+  ) {
     return {
       address,
       failedAt: null,

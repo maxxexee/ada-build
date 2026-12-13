@@ -298,6 +298,13 @@ async function handleFund(
   }
   const tx = await buildFund(chain, draft, walletUtxo, state?.period ?? null, pending ?? undefined);
   remember(scripts.address, tx.built);
+  // A rebuild after a lost request restores an index entry the process lost.
+  upsertVault({
+    address: scripts.address,
+    nftUnit: scripts.nftUnit,
+    draft: json,
+    createdAt: new Date().toISOString(),
+  });
   response.json({
     draft: encodeDraft(json),
     tx: view(tx, "fund", "Deposit ADA and USDM into the vault"),

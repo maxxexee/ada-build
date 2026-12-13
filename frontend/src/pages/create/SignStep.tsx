@@ -14,6 +14,7 @@ type SignStepProps = {
   vaultAddress: string | null;
   onRetry: () => void;
   onRestart: () => void;
+  onRebuild: () => void;
   onPrepareSeeds: () => void;
 };
 
@@ -67,6 +68,7 @@ export function SignStep({
   vaultAddress,
   onRetry,
   onRestart,
+  onRebuild,
   onPrepareSeeds,
 }: SignStepProps) {
   const seconds = useElapsedSeconds(startedAt);
@@ -102,7 +104,8 @@ export function SignStep({
 
       {failure && pending ? (
         <Notice kind="info" title="Sent, not in a block yet">
-          {failure}
+          {failure} A rebuild makes a new transaction from what the chain holds now;
+          the old one is refused if it lands after that.
         </Notice>
       ) : null}
 
@@ -137,6 +140,11 @@ export function SignStep({
           {canRetry ? (
             <button type="button" className="btn primary" onClick={onRetry} disabled={busy}>
               {busy ? "working" : pending ? "Check again" : "Retry this step"}
+            </button>
+          ) : null}
+          {pending ? (
+            <button type="button" className="btn" onClick={onRebuild} disabled={busy}>
+              Rebuild this step
             </button>
           ) : null}
         </div>
